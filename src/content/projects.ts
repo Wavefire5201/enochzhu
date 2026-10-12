@@ -166,6 +166,23 @@ export const projectEntries: (z.input<typeof projectSchema> & {
 		live: "https://siliconvalleyfoodie.com",
 	},
 	{
+		slug: "texas-marine-robotics",
+		title: "texas marine robotics",
+		description:
+			"website and autonomy stack for a ut austin student team building an autonomous surface vessel for roboboat, the international competition for self-driving boats",
+		stack: [
+			"next.js",
+			"react-three-fiber",
+			"three.js",
+			"gsap",
+			"ros 2",
+			"gazebo",
+			"docker",
+		],
+		year: "2026–now",
+		live: "https://texasmarinerobotics.com",
+	},
+	{
 		slug: "txtfx",
 		title: "txtfx",
 		description: "make cool ascii backgrounds",
