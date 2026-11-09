@@ -1,14 +1,12 @@
 ---
-updated: 2026-10-05
+updated: 2026-11-08
 ---
 
 ## currently working on
 
 - [cuaya](https://cuaya.co)
-- [bell pepper market](https://bellpepper.shop)
 - [texas marine robotics](https://texasmarinerobotics.com) autonomy stack and website
 - other websites
-- recruiting (open to summer 2027 internship opportunities!)
 
 ## currently reading
 
@@ -19,6 +17,6 @@ updated: 2026-10-05
 - _claire de lune_ by claude debussy
 - _nocturne in c# minor_ by frédéric chopin
 
-## currently training
+## erm
 
-- for austin 2027 marathon (full)
+- lowkey reading and piano are both backlog due to no time
