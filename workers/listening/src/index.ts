@@ -82,6 +82,14 @@ export default {
 				cf: { cacheTtl: CACHE_TTL, cacheEverything: true },
 			});
 			if (!upstream.ok) {
+				console.log(
+					JSON.stringify({
+						level: "error",
+						event: "lastfm_status",
+						status: upstream.status,
+						body: (await upstream.text()).slice(0, 200),
+					}),
+				);
 				return json({ error: "upstream" }, 502, cors);
 			}
 			const data = (await upstream.json()) as LastfmRecentTracks;
