@@ -1,6 +1,6 @@
 /**
- * Pure trim of Last.fm's user.getRecentTracks payload down to what the UI
- * needs. Kept free of runtime APIs so it is unit-testable with `bun test`.
+ * Pure trim of Spotify's currently-playing + recently-played payloads down to
+ * what the UI needs. Kept free of runtime APIs so it is unit-testable with `bun test`.
  */
 
 export interface Track {
@@ -19,42 +19,61 @@ export interface Feed {
 	tracks: Track[];
 }
 
-interface LastfmImage {
-	size: string;
-	"#text": string;
+interface SpotifyImage {
+	url: string;
+	width?: number | null;
 }
 
-interface LastfmTrack {
+export interface SpotifyTrack {
+	type?: string;
 	name?: string;
-	url?: string;
-	artist?: { "#text"?: string };
-	album?: { "#text"?: string };
-	image?: LastfmImage[];
-	date?: { uts?: string };
-	"@attr"?: { nowplaying?: string };
+	artists?: { name?: string }[];
+	album?: { name?: string; images?: SpotifyImage[] };
+	external_urls?: { spotify?: string };
 }
 
-export interface LastfmRecentTracks {
-	recenttracks?: {
-		track?: LastfmTrack | LastfmTrack[];
+/** GET /me/player/currently-playing (null for its 204 "nothing playing") */
+export interface SpotifyCurrent {
+	is_playing?: boolean;
+	item?: SpotifyTrack | null;
+}
+
+/** GET /me/player/recently-played */
+export interface SpotifyRecent {
+	items?: { track?: SpotifyTrack; played_at?: string }[];
+}
+
+/** the image closest to 300px wide, matching Last.fm's old "large" */
+function pickCover(images: SpotifyImage[] = []): string {
+	let best: SpotifyImage | undefined;
+	for (const img of images) {
+		if (!best || Math.abs((img.width ?? 0) - 300) < Math.abs((best.width ?? 0) - 300)) best = img;
+	}
+	return best?.url ?? "";
+}
+
+function toTrack(t: SpotifyTrack, playedAt: number | null): Track {
+	return {
+		name: t.name ?? "",
+		artist: (t.artists ?? []).map((a) => a.name ?? "").filter(Boolean).join(", "),
+		album: t.album?.name ?? "",
+		cover: pickCover(t.album?.images),
+		url: t.external_urls?.spotify ?? "",
+		nowPlaying: playedAt === null,
+		playedAt,
 	};
 }
 
-export function trimFeed(data: LastfmRecentTracks, limit: number): Feed {
-	const raw = data.recenttracks?.track ?? [];
-	// last.fm returns a bare object instead of an array for a single track
-	const list = Array.isArray(raw) ? raw : [raw];
-	const tracks = list.slice(0, limit).map((t): Track => {
-		const uts = Number(t.date?.uts);
-		return {
-			name: t.name ?? "",
-			artist: t.artist?.["#text"] ?? "",
-			album: t.album?.["#text"] ?? "",
-			cover: t.image?.find((i) => i.size === "large")?.["#text"] ?? "",
-			url: t.url ?? "",
-			nowPlaying: t["@attr"]?.nowplaying === "true",
-			playedAt: Number.isFinite(uts) ? uts : null,
-		};
-	});
-	return { nowPlaying: tracks[0]?.nowPlaying ?? false, tracks };
+export function trimFeed(current: SpotifyCurrent | null, recent: SpotifyRecent, limit: number): Feed {
+	const tracks: Track[] = [];
+	const item = current?.item;
+	// podcast episodes have no artist/album; skip them like recently-played does
+	if (current?.is_playing && item && item.type === "track") tracks.push(toTrack(item, null));
+	for (const { track, played_at } of recent.items ?? []) {
+		if (!track) continue;
+		const ms = Date.parse(played_at ?? "");
+		tracks.push(toTrack(track, Number.isFinite(ms) ? Math.floor(ms / 1000) : 0));
+	}
+	const out = tracks.slice(0, limit);
+	return { nowPlaying: out[0]?.nowPlaying ?? false, tracks: out };
 }

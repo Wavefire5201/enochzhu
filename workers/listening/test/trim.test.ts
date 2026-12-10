@@ -1,40 +1,34 @@
 import { describe, expect, test } from "bun:test";
-import { type LastfmRecentTracks, trimFeed } from "../src/trim";
+import { type SpotifyTrack, trimFeed } from "../src/trim";
 
-const img = (url: string) => [
-	{ size: "small", "#text": `${url}-s` },
-	{ size: "large", "#text": url },
-	{ size: "extralarge", "#text": `${url}-xl` },
-];
+const track = (name: string, cover: string): SpotifyTrack => ({
+	type: "track",
+	name,
+	artists: [{ name: "Radiohead" }],
+	album: {
+		name: "In Rainbows",
+		images: [
+			{ url: `${cover}-640`, width: 640 },
+			{ url: cover, width: 300 },
+			{ url: `${cover}-64`, width: 64 },
+		],
+	},
+	external_urls: { spotify: `https://open.spotify.com/track/${name}` },
+});
 
-const playing = {
-	name: "Weird Fishes/Arpeggi",
-	url: "https://www.last.fm/music/Radiohead/_/Weird+Fishes%2FArpeggi",
-	artist: { "#text": "Radiohead" },
-	album: { "#text": "In Rainbows" },
-	image: img("https://img/weird-fishes.jpg"),
-	"@attr": { nowplaying: "true" },
-};
-
-const played = {
-	name: "Reckoner",
-	url: "https://www.last.fm/music/Radiohead/_/Reckoner",
-	artist: { "#text": "Radiohead" },
-	album: { "#text": "In Rainbows" },
-	image: img("https://img/reckoner.jpg"),
-	date: { uts: "1752170000" },
-};
+const playing = track("Weird Fishes", "https://i.scdn.co/image/wf");
+const played = { track: track("Reckoner", "https://i.scdn.co/image/rk"), played_at: "2025-07-10T17:53:20.000Z" };
 
 describe("trimFeed", () => {
-	test("flags the nowplaying track and null playedAt", () => {
-		const feed = trimFeed({ recenttracks: { track: [playing, played] } }, 12);
+	test("puts the playing track first with null playedAt", () => {
+		const feed = trimFeed({ is_playing: true, item: playing }, { items: [played] }, 12);
 		expect(feed.nowPlaying).toBe(true);
 		expect(feed.tracks[0]).toEqual({
-			name: "Weird Fishes/Arpeggi",
+			name: "Weird Fishes",
 			artist: "Radiohead",
 			album: "In Rainbows",
-			cover: "https://img/weird-fishes.jpg",
-			url: "https://www.last.fm/music/Radiohead/_/Weird+Fishes%2FArpeggi",
+			cover: "https://i.scdn.co/image/wf",
+			url: "https://open.spotify.com/track/Weird Fishes",
 			nowPlaying: true,
 			playedAt: null,
 		});
@@ -42,39 +36,30 @@ describe("trimFeed", () => {
 		expect(feed.tracks[1]?.playedAt).toBe(1752170000);
 	});
 
-	test("handles history-only feeds", () => {
-		const feed = trimFeed({ recenttracks: { track: [played] } }, 12);
-		expect(feed.nowPlaying).toBe(false);
-		expect(feed.tracks).toHaveLength(1);
+	test("paused, idle (204) and episodes fall back to history", () => {
+		for (const current of [{ is_playing: false, item: playing }, null, { is_playing: true, item: { type: "episode" } }]) {
+			const feed = trimFeed(current, { items: [played] }, 12);
+			expect(feed.nowPlaying).toBe(false);
+			expect(feed.tracks).toHaveLength(1);
+		}
 	});
 
-	test("handles last.fm's single-track bare object", () => {
-		const feed = trimFeed({ recenttracks: { track: played } }, 12);
-		expect(feed.tracks).toHaveLength(1);
-		expect(feed.tracks[0]?.name).toBe("Reckoner");
+	test("joins multiple artists", () => {
+		const t = { ...played.track, artists: [{ name: "A" }, { name: "B" }] };
+		expect(trimFeed(null, { items: [{ ...played, track: t }] }, 12).tracks[0]?.artist).toBe("A, B");
 	});
 
-	test("empty and error payloads yield an empty feed, not a throw", () => {
-		expect(trimFeed({}, 12)).toEqual({ nowPlaying: false, tracks: [] });
-		expect(trimFeed({ recenttracks: {} }, 12)).toEqual({
-			nowPlaying: false,
-			tracks: [],
-		});
+	test("empty payloads yield an empty feed, not a throw", () => {
+		expect(trimFeed(null, {}, 12)).toEqual({ nowPlaying: false, tracks: [] });
 	});
 
 	test("respects the limit", () => {
-		const feed = trimFeed(
-			{ recenttracks: { track: Array.from({ length: 13 }, () => played) } },
-			12,
-		);
+		const feed = trimFeed({ is_playing: true, item: playing }, { items: Array.from({ length: 13 }, () => played) }, 12);
 		expect(feed.tracks).toHaveLength(12);
 	});
 
 	test("missing fields degrade to empty strings", () => {
-		const feed = trimFeed(
-			{ recenttracks: { track: [{ name: "?" }] } } as LastfmRecentTracks,
-			12,
-		);
+		const feed = trimFeed(null, { items: [{ track: { name: "?" } }] }, 12);
 		expect(feed.tracks[0]).toEqual({
 			name: "?",
 			artist: "",
@@ -82,7 +67,7 @@ describe("trimFeed", () => {
 			cover: "",
 			url: "",
 			nowPlaying: false,
-			playedAt: null,
+			playedAt: 0,
 		});
 	});
 });

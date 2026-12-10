@@ -6,6 +6,7 @@
 	"scripts": {
 		"dev": "wrangler dev",
 		"deploy": "wrangler deploy",
+		"spotify-login": "bun scripts/spotify-login.ts",
 		"types": "wrangler types",
 		"check": "tsc --noEmit",
 		"test": "bun test"

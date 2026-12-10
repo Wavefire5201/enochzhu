@@ -1,28 +1,25 @@
 /**
- * Last.fm proxy for the site's live listening feed
+ * Spotify proxy for the site's live listening feed
  * Stateless: one upstream call, trimmed to what the UI needs, cached at the
- * edge so visitor traffic does not proportionally hit Last.fm. The SvelteKit
+ * edge so visitor traffic does not proportionally hit Spotify. The SvelteKit
  * site stays fully static; this worker is the only stateful piece.
  */
-import { type LastfmRecentTracks, trimFeed } from "./trim";
+import { type Feed, type SpotifyCurrent, type SpotifyRecent, trimFeed } from "./trim";
 
-const LASTFM_API = "https://ws.audioscrobbler.com/2.0/";
+const SPOTIFY_API = "https://api.spotify.com/v1/me/player";
+const SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token";
+/** KV key for a rotated refresh token, which then wins over the secret */
+const REFRESH_KEY = "spotify:refresh";
 /** edge + browser cache TTL, seconds — matches the site's 10s poll */
 const CACHE_TTL = 10;
 const TRACK_LIMIT = 12;
 /** album art is immutable — cache it hard once fetched */
 const IMG_CACHE_TTL = 31536000;
 /**
- * Only these hosts may be proxied through /img (never an open proxy). Last.fm
- * serves art from the hyphenated host today and the bare one historically;
- * both are kept so older feed payloads keep resolving. Deliberately exact
- * hosts, not a `*.freetls.fastly.net` wildcard — that domain is Fastly's
- * shared free-TLS endpoint, so a wildcard would proxy unrelated tenants.
+ * Only these hosts may be proxied through /img (never an open proxy). Spotify
+ * serves album art from i.scdn.co.
  */
-const IMG_HOSTS = new Set([
-	"lastfm-img.freetls.fastly.net",
-	"lastfm.freetls.fastly.net",
-]);
+const IMG_HOSTS = new Set(["i.scdn.co"]);
 /**
  * Visit notifications are rate-limited twice over: at most one note per
  * NOTIFY_BUCKET window (so a burst of distinct visitors cannot fan out into a
@@ -61,41 +58,24 @@ export default {
 		}
 
 		// ambient visitor trace — a cumulative count plus the previous visitor's
-		// coarse trace. Independent of the Last.fm config below.
+		// coarse trace. Independent of the Spotify config below.
 		if (new URL(request.url).pathname === "/visit") {
 			return handleVisit(request, env, ctx, cors);
 		}
 
-		if (!env.LASTFM_API_KEY || !env.LASTFM_USERNAME) {
+		if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET || !env.SPOTIFY_REFRESH_TOKEN) {
 			return json({ error: "not configured" }, 503, cors);
 		}
 
-		const url = new URL(LASTFM_API);
-		url.searchParams.set("method", "user.getrecenttracks");
-		url.searchParams.set("user", env.LASTFM_USERNAME);
-		url.searchParams.set("api_key", env.LASTFM_API_KEY);
-		url.searchParams.set("format", "json");
-		url.searchParams.set("limit", String(TRACK_LIMIT));
+		// one assembled feed per colo per CACHE_TTL, so visitors don't fan out to Spotify
+		const origin = new URL(request.url).origin;
+		const cacheKey = new Request(`${origin}/__feed`);
+		const hit = await caches.default.match(cacheKey);
+		if (hit) return json(await hit.json(), 200, cors, CACHE_TTL);
 
 		try {
-			const upstream = await fetch(url, {
-				cf: { cacheTtl: CACHE_TTL, cacheEverything: true },
-			});
-			if (!upstream.ok) {
-				console.log(
-					JSON.stringify({
-						level: "error",
-						event: "lastfm_status",
-						status: upstream.status,
-						body: (await upstream.text()).slice(0, 200),
-					}),
-				);
-				return json({ error: "upstream" }, 502, cors);
-			}
-			const data = (await upstream.json()) as LastfmRecentTracks;
-			const feed = trimFeed(data, TRACK_LIMIT);
+			const feed = await spotifyFeed(env);
 			// route covers through our own /img so they are first-party + edge-cached
-			const origin = new URL(request.url).origin;
 			const upstreamCovers = new Set<string>();
 			for (const track of feed.tracks) {
 				if (track.cover) {
@@ -104,12 +84,13 @@ export default {
 				}
 			}
 			ctx.waitUntil(warmCovers([...upstreamCovers].slice(0, TRACK_LIMIT)));
+			ctx.waitUntil(caches.default.put(cacheKey, json(feed, 200, {}, CACHE_TTL)));
 			return json(feed, 200, cors, CACHE_TTL);
 		} catch (err) {
 			console.log(
 				JSON.stringify({
 					level: "error",
-					event: "lastfm_fetch_failed",
+					event: "spotify_fetch_failed",
 					message: String(err),
 				}),
 			);
@@ -117,6 +98,42 @@ export default {
 		}
 	},
 } satisfies ExportedHandler<Env>;
+
+/** access token, reused across requests in this isolate until a minute before expiry */
+let token: { value: string; exp: number } | null = null;
+
+async function accessToken(env: Env): Promise<string> {
+	if (token && Date.now() < token.exp) return token.value;
+	const refresh = (await env.VISITS.get(REFRESH_KEY)) ?? env.SPOTIFY_REFRESH_TOKEN;
+	const res = await fetch(SPOTIFY_TOKEN_URL, {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/x-www-form-urlencoded",
+			Authorization: `Basic ${btoa(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`)}`,
+		},
+		body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh }),
+	});
+	const j = (await res.json()) as { access_token?: string; expires_in?: number; refresh_token?: string; error?: string };
+	if (!res.ok || !j.access_token) throw new Error(`spotify token ${res.status} ${j.error ?? ""}`);
+	if (j.refresh_token && j.refresh_token !== refresh) await env.VISITS.put(REFRESH_KEY, j.refresh_token);
+	token = { value: j.access_token, exp: Date.now() + ((j.expires_in ?? 3600) - 60) * 1000 };
+	return token.value;
+}
+
+async function spotifyFeed(env: Env): Promise<Feed> {
+	const headers = { Authorization: `Bearer ${await accessToken(env)}` };
+	const [cur, rec] = await Promise.all([
+		fetch(`${SPOTIFY_API}/currently-playing`, { headers }),
+		fetch(`${SPOTIFY_API}/recently-played?limit=${TRACK_LIMIT}`, { headers }),
+	]);
+	for (const r of [cur, rec]) {
+		if (r.status === 401) token = null;
+		if (!r.ok) throw new Error(`spotify ${r.status} ${r.url} ${(await r.text()).slice(0, 200)}`);
+	}
+	// 204 = nothing playing
+	const current = cur.status === 204 ? null : ((await cur.json()) as SpotifyCurrent);
+	return trimFeed(current, (await rec.json()) as SpotifyRecent, TRACK_LIMIT);
+}
 
 /** The allowlist gate, shared by /img and the cover warmer. Null → not ours. */
 function allowedImageUrl(src: string): URL | null {
