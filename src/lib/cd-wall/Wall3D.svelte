@@ -33,10 +33,30 @@
 	onMount(() => {
 		const el = host;
 		if (!el) return;
-		const visibility = new IntersectionObserver(([entry]) => {
-			onScreen = entry.isIntersecting;
-		});
+		// On screen = the render loop runs. The observer's entries are not
+		// trusted directly: when the wall mounts during a smooth scroll (the
+		// nav's #music link), Chromium can deliver one stale "not intersecting"
+		// entry and nothing after, so `active` stayed false and the loop never
+		// started on a wall that was on screen. Every signal (observer, scroll,
+		// resize, mount) instead queues one fresh measurement on the next frame.
+		let measureQueued = 0;
+		const measure = () => {
+			measureQueued = 0;
+			const r = el.getBoundingClientRect();
+			onScreen =
+				r.bottom > 0 &&
+				r.top < window.innerHeight &&
+				r.right > 0 &&
+				r.left < window.innerWidth;
+		};
+		const queueMeasure = () => {
+			measureQueued ||= requestAnimationFrame(measure);
+		};
+		const visibility = new IntersectionObserver(queueMeasure);
 		visibility.observe(el);
+		queueMeasure();
+		window.addEventListener("scroll", queueMeasure, { passive: true });
+		window.addEventListener("resize", queueMeasure);
 		const syncVisibility = () => {
 			documentVisible = !document.hidden;
 		};
@@ -89,6 +109,9 @@
 		window.addEventListener("focusin", onFocus);
 		return () => {
 			visibility.disconnect();
+			cancelAnimationFrame(measureQueued);
+			window.removeEventListener("scroll", queueMeasure);
+			window.removeEventListener("resize", queueMeasure);
 			document.removeEventListener("visibilitychange", syncVisibility);
 			window.removeEventListener("focusin", onFocus);
 			el.removeEventListener("wheel", onWheel);
