@@ -161,16 +161,18 @@
 			window.addEventListener(name, start, { once: false, passive: true });
 		}
 
-		// Phones: the shader used to wait for a tap and THEN fetch ~2 MB of
-		// textures behind the CD wall's prefetch, so it effectively never showed.
-		// Now, once the poster is up, fetch the light texture set (~60-250 KB)
-		// and the shader chunk, hand the network to the wall, and wake the
-		// shader on an idle slice. A tap still starts it sooner, sharing the
-		// same in-flight downloads. Save-Data keeps the old tap-only path.
+		// The shader used to wait for a tap (phones) or a mouse move / 6s timer
+		// (desktop) and THEN fetch ~2 MB of textures behind the CD wall's
+		// prefetch: ~7s on desktop, effectively never on phones. Now, once the
+		// poster is up, fetch the light texture set (phones ~60-250 KB, desktop
+		// ~75-400 KB) and the shader chunk, hand the network to the wall, and
+		// wake the shader on an idle slice. Input still starts it sooner,
+		// sharing the same in-flight downloads. Save-Data keeps the old
+		// input-only path.
 		const saveData =
 			(navigator as Navigator & { connection?: { saveData?: boolean } })
 				.connection?.saveData === true;
-		if (mobileFirst && !saveData && pair) {
+		if (!saveData && pair) {
 			const warmPair = pair;
 			const textures = heroTextures(warmPair);
 			const poster = Promise.race([

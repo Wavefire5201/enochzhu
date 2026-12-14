@@ -21,7 +21,7 @@ applies it before anything else, but only if it raises the correlation with
 that map by at least 0.02; otherwise the source is left as framed.
 
 This does not touch pairs.ts or app.html; add the entry by hand (copy the
-photo's entry, change id/label/depth). Then run mobile-textures.py and
+photo's entry, change id/label/depth). Then run textures.py and
 capture-posters.mjs for the new id.
 """
 

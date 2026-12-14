@@ -1,6 +1,7 @@
 import type { Entry } from "$lib/content";
 import type { Music } from "$lib/content/schema";
 import type { DiscStyle } from "./disc-art";
+import { coverTexturePath } from "$lib/music/cover-thumbs";
 
 /**
  * What the wall renders. The renderer consumes this array and does not care
@@ -12,8 +13,10 @@ export interface CdAlbum {
 	title: string;
 	artist?: string;
 	year?: string;
-	/** cover image path (≤512px square lives under static/music/) */
+	/** cover image path (the 1200px square under static/music/) */
 	cover: string;
+	/** what the 3D wall loads for the cover: its 1024px WebP (coverTexturePath) */
+	texture: string;
 	/** optional looping mp4 cover, played in place of the still on the wall */
 	video?: string;
 	/** dominant cover hex — placeholder shown before the texture streams in */
@@ -39,6 +42,7 @@ export function toCdAlbums(entries: Entry<Music>[]): CdAlbum[] {
 			artist: e.meta.artist,
 			year: e.meta.year,
 			cover: e.meta.cover as string,
+			texture: coverTexturePath(e.meta.cover as string),
 			video: e.meta.video,
 			color: e.meta.color ?? FALLBACK_COLOR,
 			link: e.meta.link,

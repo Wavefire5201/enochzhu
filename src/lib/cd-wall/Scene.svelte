@@ -33,7 +33,7 @@
 	import { EXRLoader } from "three/examples/jsm/loaders/EXRLoader.js";
 	import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
 	import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-	import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+	import { dequantize, modelLoader } from "./gltf";
 	import type { CdAlbum } from "./albums";
 	import CdCase from "./CdCase.svelte";
 	import type { PreviewPlayer } from "./preview-player.svelte";
@@ -427,7 +427,7 @@
 		part.traverse((node) => {
 			const mesh = node as ThreeMesh;
 			if (!mesh.isMesh) return;
-			pieces.push(mesh.geometry.clone().applyMatrix4(mesh.matrixWorld));
+			pieces.push(dequantize(mesh.geometry.clone()).applyMatrix4(mesh.matrixWorld));
 		});
 		if (pieces.length === 0) return null;
 		if (pieces.length === 1) return pieces[0];
@@ -437,7 +437,7 @@
 	}
 
 	function loadCaseModel(model: JewelCaseModel) {
-		new GLTFLoader().load(
+		modelLoader().load(
 			`/models/jewel-case-${model}.glb`,
 			(gltf) => {
 				const lid = partGeometry(gltf.scene, "Lid");
@@ -504,7 +504,7 @@
 
 	// Keep the modeled disc from the earlier hand-separated GLB. The new source
 	// bundles contain cases only, so this remains the best disc geometry.
-	new GLTFLoader().load("/models/cd-case.glb", (gltf) => {
+	modelLoader().load("/models/cd-case.glb", (gltf) => {
 		let cd: ThreeMesh | null = null;
 		gltf.scene.traverse((node) => {
 			if ((node as ThreeMesh).isMesh && node.name.toLowerCase().includes("cd"))
@@ -512,7 +512,7 @@
 		});
 		if (!cd) return;
 		modeledDisc = normalized(
-			(cd as ThreeMesh).geometry,
+			dequantize((cd as ThreeMesh).geometry),
 			CASE_W * 0.845,
 		).geometry;
 	});

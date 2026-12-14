@@ -369,7 +369,7 @@ function artBase(album: CdAlbum): Promise<HTMLCanvasElement> {
 			resolve(el);
 		};
 		img.onerror = reject;
-		img.src = album.cover;
+		img.src = album.texture;
 	});
 }
 
@@ -626,7 +626,7 @@ function duotoneBase(
 			resolve(el);
 		};
 		img.onerror = reject;
-		img.src = album.cover;
+		img.src = album.texture;
 	});
 }
 
@@ -854,7 +854,7 @@ function halftoneBase(
 			resolve(el);
 		};
 		img.onerror = reject;
-		img.src = album.cover;
+		img.src = album.texture;
 	});
 }
 
@@ -979,7 +979,7 @@ async function asciiBase(
 			resolve(el);
 		};
 		img.onerror = reject;
-		img.src = album.cover;
+		img.src = album.texture;
 	});
 }
 
@@ -995,7 +995,7 @@ async function ditherBase(
 	palette: string[],
 	options: DitherDiscOptions = DEFAULT_DITHER_DISC_OPTIONS,
 ): Promise<HTMLCanvasElement> {
-	const img = await loadCoverBitmap(album.cover);
+	const img = await loadCoverBitmap(album.texture);
 	const n = options.density;
 	const buf = document.createElement("canvas");
 	buf.width = buf.height = n;
@@ -1256,7 +1256,7 @@ export async function createDiscMaps(
 	if (style === "mirror") return EMPTY;
 	// mirror already returned above; every remaining style derives an accent
 	// palette from the cover (cheap and cached by the browser image decode).
-	const palette = await extractPalette(album.cover);
+	const palette = await extractPalette(album.texture);
 	let base: HTMLCanvasElement;
 	switch (style) {
 		case "catalog":

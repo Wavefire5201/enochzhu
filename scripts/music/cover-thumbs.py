@@ -2,15 +2,16 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow"]
 # ///
-"""Small WebP covers for the album strip, which shows them at 144-176 css px.
+"""Resized WebP covers: the album strip's srcset and the CD wall's textures.
 
     uv run scripts/music/cover-thumbs.py
 
-static/music/<name>.{jpg,png} -> static/music/thumb/<name>-256.webp, -512.webp
+static/music/<name>.{jpg,png} -> static/music/thumb/<name>-{256,512,1024}.webp
 
-The 1200px source covers (60-460 KB each) stay: the CD wall's 3D textures use
-them. The strip used to load all of them at page load on phones, ~1.9 MB
-competing with the hero. src/lib/music/cover-thumbs.ts builds the srcset, and
+256/512 are the strip's srcset (144-176 css px). It used to load the 1200px
+source covers (60-460 KB each) at page load on phones, ~1.9 MB competing with
+the hero. 1024 is the CD wall's texture and disc art (2.7 MB of jpegs -> ~1.2
+MB), still sharp on an opened case at 2x. The sources stay as the fallback. src/lib/music/cover-thumbs.ts builds the srcset, and
 cover-thumbs.test.ts fails if a cover in src/content/music.ts has no thumbs.
 """
 
@@ -20,7 +21,7 @@ from PIL import Image
 
 REPO = Path(__file__).resolve().parents[2]
 MUSIC = REPO / "static/music"
-WIDTHS = (256, 512)
+WIDTHS = (256, 512, 1024)
 
 
 def main() -> None:

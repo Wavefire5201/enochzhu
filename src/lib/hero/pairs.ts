@@ -163,29 +163,31 @@ export interface HeroTextures {
 	depth: string;
 }
 
+export type TextureTier = "mobile" | "desktop";
+
 /**
- * The phone texture set, derived from the full paths by convention —
- * scripts/hero/mobile-textures.py writes them: a 1440px WebP photo and a
- * 960px 8-bit WebP depth map, ~50-200 KB a backdrop against ~2 MB for the
- * full jpeg + packed 16-bit png.
+ * The light texture sets, derived from the full paths by convention —
+ * scripts/hero/textures.py writes them. WebP photo + 8-bit WebP depth:
+ * mobile 1440px / 960px (~50-250 KB a backdrop), desktop 1920px / 1920px
+ * (~75-400 KB), against ~2 MB for the full jpeg + packed 16-bit png.
  */
-export function mobileTextures(pair: HeroPair): HeroTextures {
+export function lightTextures(pair: HeroPair, tier: TextureTier): HeroTextures {
 	return {
 		photo: pair.photo.replace(
 			/^\/hero\/([^/]+)\.jpe?g$/,
-			"/hero/mobile/$1.webp",
+			`/hero/${tier}/$1.webp`,
 		),
 		depth: pair.depth.replace(
 			/^\/hero\/depth\/([^/]+)\.png$/,
-			"/hero/mobile/depth/$1.webp",
+			`/hero/${tier}/depth/$1.webp`,
 		),
 	};
 }
 
 /**
- * Phones and tablets get the light set: they are the likely metered or slow
+ * Phones and tablets get the mobile set: they are the likely metered or slow
  * connections, and cover-fit crops a portrait screen to a fifth of the photo
- * anyway. Touch laptops (fine pointer, wide viewport) keep the full set.
+ * anyway. Everything else, touch laptops included, gets the desktop set.
  */
 export function prefersLightTextures(): boolean {
 	return (
@@ -196,7 +198,5 @@ export function prefersLightTextures(): boolean {
 
 /** The texture urls this device should load for a pair. */
 export function heroTextures(pair: HeroPair): HeroTextures {
-	return prefersLightTextures()
-		? mobileTextures(pair)
-		: { photo: pair.photo, depth: pair.depth };
+	return lightTextures(pair, prefersLightTextures() ? "mobile" : "desktop");
 }

@@ -28,7 +28,7 @@ export function createCoverCache(anisotropy: number): CoverCache {
 		if (!entry) {
 			const record: { texture: Texture | null; promise: Promise<Texture> } = {
 				texture: null,
-				promise: loadCoverBitmap(album.cover).then((source) => {
+				promise: loadCoverBitmap(album.texture).then((source) => {
 					const texture = new Texture(source);
 					texture.colorSpace = SRGBColorSpace;
 					texture.anisotropy = anisotropy;

@@ -53,16 +53,17 @@ the long edge for da3, not a square side.
 
 ```sh
 uv run scripts/hero/backdrops.py                    # photos + depth from input.txt
-uv run scripts/hero/mobile-textures.py              # light texture set for phones
+uv run scripts/hero/textures.py                     # light texture sets (phone + desktop)
 node scripts/hero/capture-posters.mjs --missing     # poster webps for new pairs
 npm run build
 ```
 
-`mobile-textures.py` writes `static/hero/mobile/<id>.webp` (1440px photo) and
-`static/hero/mobile/depth/<id>.webp` (960px, 8-bit) — ~50-250 KB a backdrop
-instead of ~2 MB. Phones (coarse pointer or < 640px) load these; the renderer
-falls back to the full files if one is missing, so a forgotten run is slower,
-not broken. Pass ids to redo only some.
+`textures.py` writes WebP photo + 8-bit WebP depth sets the site loads instead
+of the full jpeg + 16-bit png (~2 MB a backdrop): `static/hero/mobile/`
+(1440px photo, 960px depth, ~50-250 KB) for phones (coarse pointer or
+< 640px), and `static/hero/desktop/` (1920px both, ~75-400 KB) for everything
+else. The renderer falls back to the full files if one is missing, so a
+forgotten run is slower, not broken. Pass ids to redo only some.
 
 `capture-posters.mjs` uses playwright's own chromium; set
 `CHROMIUM_PATH=/usr/bin/chromium` to use a system browser instead.
