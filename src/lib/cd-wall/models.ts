@@ -1,8 +1,6 @@
 export type JewelCaseModel = "detailed" | "charcoal";
 
 export const DEFAULT_JEWEL_CASE_MODEL: JewelCaseModel = "detailed";
-export const DEFAULT_HDRI_FILE = "023-hdrmaps-4k.exr";
-export const DEFAULT_HDRI_PATH = `/hdri/${DEFAULT_HDRI_FILE}`;
 
 /** Production wall defaults; the prototype keeps its own selectable fixture. */
 export const DEFAULT_WALL_CASE_MODEL: JewelCaseModel = "charcoal";

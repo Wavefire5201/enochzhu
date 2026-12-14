@@ -50,3 +50,9 @@ static/hero/depth/proto/
 # Python bytecode from scripts/ — never belongs in the repo
 __pycache__/
 *.pyc
+
+# CD-case tuning page leftovers: kept locally, not shipped (nothing imports them;
+# the detailed GLB only loads in Scene's preview mode)
+src/lib/cd-wall/CdCasePreview.svelte
+src/lib/cd-wall/CdActions.svelte
+static/models/jewel-case-detailed.glb
