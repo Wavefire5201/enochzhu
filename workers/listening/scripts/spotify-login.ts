@@ -1,6 +1,8 @@
 /**
- * One-time Spotify login: authorize in the browser, then store client id,
- * secret and refresh token as worker secrets. Nothing is printed or written to disk.
+ * Spotify login: authorize in the browser, then store client id, secret and
+ * refresh token as worker secrets. Run again every 6 months, when Spotify
+ * expires the refresh token (the worker sends an ntfy reminder first).
+ * Nothing is printed or written to disk.
  * App setup: developer.spotify.com/dashboard → Web API, redirect URI below.
  */
 const PORT = 8791;
@@ -44,7 +46,22 @@ const j = (await res.json()) as { refresh_token?: string; scope?: string; error?
 if (!res.ok || !j.refresh_token) throw new Error(`token exchange failed: ${res.status} ${j.error ?? ""}`);
 console.log(`Granted scopes: ${j.scope}`);
 
-const proc = Bun.spawn(["bunx", "wrangler", "secret", "bulk"], { cwd: `${import.meta.dir}/..`, stdin: "pipe", stdout: "inherit", stderr: "inherit" });
+const cwd = `${import.meta.dir}/..`;
+const proc = Bun.spawn(["bunx", "wrangler", "secret", "bulk"], { cwd, stdin: "pipe", stdout: "inherit", stderr: "inherit" });
 proc.stdin.write(JSON.stringify({ SPOTIFY_CLIENT_ID: id, SPOTIFY_CLIENT_SECRET: secret, SPOTIFY_REFRESH_TOKEN: j.refresh_token }));
 proc.stdin.end();
-process.exit(await proc.exited);
+if ((await proc.exited) !== 0) process.exit(1);
+
+// The worker prefers a rotated refresh token in KV over the secret, so a stale
+// one there would shadow this login; the cached access token and any back-off
+// belong to the old login too. Then record when this login happened: Spotify
+// expires it after 6 months, and the worker sends a reminder ahead of that.
+const kv = async (...args: string[]) => {
+	const p = Bun.spawn(["bunx", "wrangler", "kv", "key", ...args, "--binding", "VISITS", "--remote"], { cwd, stdout: "ignore", stderr: "inherit" });
+	return p.exited;
+};
+for (const key of ["spotify:refresh", "spotify:access", "spotify:notice"]) await kv("delete", key);
+const saved = Bun.spawn(["bunx", "wrangler", "kv", "key", "get", "spotify:state", "--binding", "VISITS", "--remote", "--text"], { cwd, stdout: "pipe", stderr: "ignore" });
+const raw = (await new Response(saved.stdout).text()).trim();
+if (raw.startsWith("{")) await kv("put", "spotify:state", JSON.stringify({ ...JSON.parse(raw), pausedUntil: 0 }));
+process.exit(await kv("put", "spotify:authorized_at", String(Date.now())));

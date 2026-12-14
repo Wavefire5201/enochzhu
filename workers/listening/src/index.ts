@@ -1,15 +1,28 @@
 /**
- * Spotify proxy for the site's live listening feed
- * Stateless: one upstream call, trimmed to what the UI needs, cached at the
- * edge so visitor traffic does not proportionally hit Spotify. The SvelteKit
- * site stays fully static; this worker is the only stateful piece.
+ * Spotify proxy for the site's live listening feed.
+ * A cron polls Spotify about once a minute and keeps the trimmed state in KV;
+ * visitors only ever read that state. Spotify's Development Mode quota is per
+ * developer account, and the old per-request fetch (2 calls per colo per 10s
+ * while any tab was open) used it up: HTTP 429, reason QUOTA_EXCEEDED. The
+ * SvelteKit site stays fully static; this worker is the only stateful piece.
  */
-import { type Feed, type SpotifyCurrent, type SpotifyRecent, trimFeed } from "./trim";
+import { advance, emptyState, type FeedState, feedOf, needsRecent, playingTrack, shouldPoll } from "./feed-state";
+import type { SpotifyCurrent, SpotifyRecent } from "./trim";
 
 const SPOTIFY_API = "https://api.spotify.com/v1/me/player";
 const SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token";
-/** KV key for a rotated refresh token, which then wins over the secret */
+/** KV key for a rotated refresh token, which then wins over the secret (spotify-login clears it) */
 const REFRESH_KEY = "spotify:refresh";
+/** KV key for the access token, so each cron isolate doesn't mint its own */
+const ACCESS_KEY = "spotify:access";
+/** KV key for the polled FeedState */
+const STATE_KEY = "spotify:state";
+/** KV key: ms epoch of the last `bun run spotify-login` (written by the script) */
+const AUTHORIZED_AT_KEY = "spotify:authorized_at";
+/** KV key that holds back a second owner notice within a day */
+const NOTICE_KEY = "spotify:notice";
+/** Spotify refresh tokens die 6 months after login; start reminding a couple of weeks early */
+const REAUTH_WARN_MS = 165 * 86_400_000;
 /** edge + browser cache TTL, seconds — matches the site's 10s poll */
 const CACHE_TTL = 10;
 const TRACK_LIMIT = 12;
@@ -74,7 +87,10 @@ export default {
 		if (hit) return json(await hit.json(), 200, cors, CACHE_TTL);
 
 		try {
-			const feed = await spotifyFeed(env);
+			const state = await env.VISITS.get<FeedState>(STATE_KEY, "json");
+			// no state yet: the cron writes one within a minute of the first deploy
+			if (!state) return json({ error: "warming up" }, 503, cors);
+			const feed = feedOf(state, Date.now(), TRACK_LIMIT);
 			// route covers through our own /img so they are first-party + edge-cached
 			const upstreamCovers = new Set<string>();
 			for (const track of feed.tracks) {
@@ -90,20 +106,102 @@ export default {
 			console.log(
 				JSON.stringify({
 					level: "error",
-					event: "spotify_fetch_failed",
+					event: "feed_read_failed",
 					message: String(err),
 				}),
 			);
 			return json({ error: "upstream" }, 502, cors);
 		}
 	},
+
+	async scheduled(_controller, env, ctx): Promise<void> {
+		if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET || !env.SPOTIFY_REFRESH_TOKEN) return;
+		ctx.waitUntil(poll(env));
+	},
 } satisfies ExportedHandler<Env>;
 
-/** access token, reused across requests in this isolate until a minute before expiry */
+/** Spotify said stop: wait `waitMs` before calling again. */
+class SpotifyLimited extends Error {
+	constructor(
+		readonly waitMs: number,
+		readonly reason: string,
+	) {
+		super(`spotify 429 ${reason}`);
+	}
+}
+
+/** The refresh token is dead (6-month expiry or revoked): only a new login fixes it. */
+class LoginExpired extends Error {}
+
+/** One cron tick: maybe call Spotify, fold the answer into the KV state, write it only if it changed. */
+async function poll(env: Env): Promise<void> {
+	const now = Date.now();
+	const prev = await env.VISITS.get<FeedState>(STATE_KEY, "json");
+	const before = JSON.stringify(prev);
+	let next: FeedState;
+	try {
+		await remindReauth(env, now);
+		if (!shouldPoll(prev, now)) return;
+		const current = await spotifyGet<SpotifyCurrent>("/currently-playing", env);
+		const recent = needsRecent(prev, playingTrack(current)?.id ?? null, now)
+			? await spotifyGet<SpotifyRecent>(`/recently-played?limit=${TRACK_LIMIT}`, env)
+			: null;
+		next = advance(prev, current, recent, now, TRACK_LIMIT);
+	} catch (err) {
+		if (err instanceof SpotifyLimited) {
+			next = { ...(prev ?? emptyState()), pausedUntil: now + err.waitMs };
+		} else if (err instanceof LoginExpired) {
+			// back off an hour so a dead login is one notice and 24 calls a day, not 1440
+			next = { ...(prev ?? emptyState()), pausedUntil: now + 3_600_000 };
+			await notifyOwner(env, "spotify login expired", "the listening feed is frozen. run `bun run spotify-login` in workers/listening");
+		} else {
+			console.log(JSON.stringify({ level: "error", event: "spotify_poll_failed", message: String(err) }));
+			return;
+		}
+		console.log(JSON.stringify({ level: "warn", event: "spotify_paused", message: err.message, until: new Date(next.pausedUntil).toISOString() }));
+	}
+	if (JSON.stringify(next) !== before) await env.VISITS.put(STATE_KEY, JSON.stringify(next));
+}
+
+/** Hourly: nudge the owner once a day when the 6-month login is close to expiring. */
+async function remindReauth(env: Env, now: number): Promise<void> {
+	if (new Date(now).getUTCMinutes() !== 0) return;
+	const at = Number(await env.VISITS.get(AUTHORIZED_AT_KEY));
+	if (!at || now - at < REAUTH_WARN_MS) return;
+	const left = Math.max(0, Math.round((at + 182 * 86_400_000 - now) / 86_400_000));
+	await notifyOwner(env, "spotify login expires soon", `about ${left} days left. run \`bun run spotify-login\` in workers/listening`);
+}
+
+/** GET a /me/player endpoint; null for 204 (nothing playing). */
+async function spotifyGet<T>(path: string, env: Env): Promise<T | null> {
+	const res = await fetch(`${SPOTIFY_API}${path}`, { headers: { Authorization: `Bearer ${await accessToken(env)}` } });
+	if (res.status === 204) return null;
+	if (res.ok) return (await res.json()) as T;
+	const body = (await res.text()).slice(0, 300);
+	if (res.status === 401) {
+		token = null;
+		await env.VISITS.delete(ACCESS_KEY);
+	}
+	if (res.status === 429) {
+		// QUOTA_EXCEEDED is a stop signal, not a burst limit: wait an hour unless told otherwise
+		const quota = body.includes("QUOTA_EXCEEDED");
+		const retry = Number(res.headers.get("Retry-After")) * 1000;
+		const wait = Math.max(60_000, retry || (quota ? 3_600_000 : 300_000));
+		throw new SpotifyLimited(wait, quota ? "QUOTA_EXCEEDED" : "rate limited");
+	}
+	throw new Error(`spotify ${res.status} ${path} ${body}`);
+}
+
+/** access token, reused in this isolate and shared through KV until a minute before expiry */
 let token: { value: string; exp: number } | null = null;
 
 async function accessToken(env: Env): Promise<string> {
 	if (token && Date.now() < token.exp) return token.value;
+	const shared = await env.VISITS.get<{ value: string; exp: number }>(ACCESS_KEY, "json");
+	if (shared && Date.now() < shared.exp) {
+		token = shared;
+		return token.value;
+	}
 	const refresh = (await env.VISITS.get(REFRESH_KEY)) ?? env.SPOTIFY_REFRESH_TOKEN;
 	const res = await fetch(SPOTIFY_TOKEN_URL, {
 		method: "POST",
@@ -114,25 +212,13 @@ async function accessToken(env: Env): Promise<string> {
 		body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh }),
 	});
 	const j = (await res.json()) as { access_token?: string; expires_in?: number; refresh_token?: string; error?: string };
+	if (j.error === "invalid_grant") throw new LoginExpired("spotify refresh token rejected");
 	if (!res.ok || !j.access_token) throw new Error(`spotify token ${res.status} ${j.error ?? ""}`);
 	if (j.refresh_token && j.refresh_token !== refresh) await env.VISITS.put(REFRESH_KEY, j.refresh_token);
-	token = { value: j.access_token, exp: Date.now() + ((j.expires_in ?? 3600) - 60) * 1000 };
+	const ttl = (j.expires_in ?? 3600) - 60;
+	token = { value: j.access_token, exp: Date.now() + ttl * 1000 };
+	await env.VISITS.put(ACCESS_KEY, JSON.stringify(token), { expirationTtl: Math.max(60, ttl) });
 	return token.value;
-}
-
-async function spotifyFeed(env: Env): Promise<Feed> {
-	const headers = { Authorization: `Bearer ${await accessToken(env)}` };
-	const [cur, rec] = await Promise.all([
-		fetch(`${SPOTIFY_API}/currently-playing`, { headers }),
-		fetch(`${SPOTIFY_API}/recently-played?limit=${TRACK_LIMIT}`, { headers }),
-	]);
-	for (const r of [cur, rec]) {
-		if (r.status === 401) token = null;
-		if (!r.ok) throw new Error(`spotify ${r.status} ${r.url} ${(await r.text()).slice(0, 200)}`);
-	}
-	// 204 = nothing playing
-	const current = cur.status === 204 ? null : ((await cur.json()) as SpotifyCurrent);
-	return trimFeed(current, (await rec.json()) as SpotifyRecent, TRACK_LIMIT);
 }
 
 /** The allowlist gate, shared by /img and the cover warmer. Null → not ours. */
@@ -277,13 +363,26 @@ export async function notifyVisit(
 		Tags: "eyes",
 		Priority: "low",
 	};
+	await postNtfy(env, headers, `someone is on enochzhu.com${where}${via}\n${deviceHint(v.ua)}`);
+}
+
+/**
+ * A note to the owner about the feed itself (login expiring or expired), at
+ * most one a day. Shares the visit topic; no-op without NTFY_URL.
+ */
+async function notifyOwner(env: Env, title: string, body: string): Promise<void> {
+	const venv = env as VisitEnv;
+	if (!venv.NTFY_URL) return;
+	if (await env.VISITS.get(NOTICE_KEY)) return;
+	await env.VISITS.put(NOTICE_KEY, "1", { expirationTtl: 86_400 });
+	await postNtfy(venv, { Title: title, Tags: "warning", Priority: "default" }, body);
+}
+
+async function postNtfy(env: VisitEnv, headers: Record<string, string>, body: string): Promise<void> {
+	if (!env.NTFY_URL) return;
 	if (env.NTFY_TOKEN) headers.Authorization = `Bearer ${env.NTFY_TOKEN}`;
 	try {
-		const res = await fetch(env.NTFY_URL, {
-			method: "POST",
-			headers,
-			body: `someone is on enochzhu.com${where}${via}\n${deviceHint(v.ua)}`,
-		});
+		const res = await fetch(env.NTFY_URL, { method: "POST", headers, body });
 		await res.body?.cancel();
 		// status only — a runtime fetch error embeds the URL, and that URL is the
 		// secret topic, so neither it nor the error message may reach the log

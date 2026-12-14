@@ -25,7 +25,9 @@ interface SpotifyImage {
 }
 
 export interface SpotifyTrack {
+	id?: string;
 	type?: string;
+	duration_ms?: number;
 	name?: string;
 	artists?: { name?: string }[];
 	album?: { name?: string; images?: SpotifyImage[] };
@@ -35,6 +37,7 @@ export interface SpotifyTrack {
 /** GET /me/player/currently-playing (null for its 204 "nothing playing") */
 export interface SpotifyCurrent {
 	is_playing?: boolean;
+	progress_ms?: number | null;
 	item?: SpotifyTrack | null;
 }
 
@@ -52,7 +55,7 @@ function pickCover(images: SpotifyImage[] = []): string {
 	return best?.url ?? "";
 }
 
-function toTrack(t: SpotifyTrack, playedAt: number | null): Track {
+export function toTrack(t: SpotifyTrack, playedAt: number | null): Track {
 	return {
 		name: t.name ?? "",
 		artist: (t.artists ?? []).map((a) => a.name ?? "").filter(Boolean).join(", "),
