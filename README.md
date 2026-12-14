@@ -24,27 +24,42 @@ Content lives in `src/content`, application code in `src`, and public assets in 
 ## Listening feed (Cloudflare Worker)
 
 The now-playing chip, the widgets on `/now`, and the terminal `nowplaying` command read
-from a small Last.fm proxy in `workers/listening` — separate infrastructure, so the site
-itself stays fully static. It is deployed with [wrangler](https://developers.cloudflare.com/workers/wrangler/):
+from a small Spotify proxy in `workers/listening` — separate infrastructure, so the site
+itself stays fully static. (It read Last.fm until 2026-12, when Last.fm's recent-tracks API
+went Pro-only.) It is deployed with [wrangler](https://developers.cloudflare.com/workers/wrangler/):
 
 ```bash
 cd workers/listening
 bun install
-bunx wrangler login                      # once per machine
-bunx wrangler secret put LASTFM_API_KEY  # key from https://www.last.fm/api/account/create
+bunx wrangler login      # once per machine
+bun run spotify-login    # browser login; stores the Spotify secrets on the worker
 bun run deploy
 ```
 
+`spotify-login` needs an app at [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard)
+(Web API) with the redirect URI `http://127.0.0.1:8791/callback`.
+
+How it works:
+
+- A cron polls Spotify about once a minute (every 5 minutes after 30 idle minutes) and keeps
+  the trimmed feed in KV; visitors only ever read KV. Spotify's Development Mode quota is
+  shared by every app on the developer account, and fetching per visitor exhausted it
+  (HTTP 429 `QUOTA_EXCEEDED`). On a 429 the cron backs off and the feed stays hidden meanwhile.
+- **Log in again every 6 months.** Spotify expires the refresh token 6 months after
+  `spotify-login`. With `NTFY_URL` set, the worker sends a reminder from day 165 and a
+  notice if the token is rejected; rerun `bun run spotify-login` (no redeploy needed).
+
 Configuration:
 
-- `LASTFM_USERNAME` and `ALLOWED_ORIGINS` live in `workers/listening/wrangler.jsonc`
+- `ALLOWED_ORIGINS` and the cron schedule live in `workers/listening/wrangler.jsonc`
   (rerun `bun run deploy` after changing them; `bun run types` regenerates the `Env` types).
 - The site reads the deployed URL from `LISTENING_ENDPOINT` in
   `src/lib/listening/store.svelte.ts` — it is baked in at build time, so changing it
   requires rebuilding the site. Set it to `""` to disable the feed entirely.
 - CORS is scoped to `ALLOWED_ORIGINS`; add any new origin the site serves from
-  (e.g. Vercel preview domains) or the feed stays hidden there.
-- Local dev: `cp .dev.vars.example .dev.vars`, fill in the key, `bun run dev`.
+  (e.g. Pages preview domains) or the feed stays hidden there.
+- Local dev: `cp .dev.vars.example .dev.vars`, fill in the Spotify values, `bun run dev`
+  (`bunx wrangler dev --test-scheduled` exposes `/__scheduled` to trigger a poll).
 
 Every listening surface hides itself when the feed is unavailable — the site works
 without the worker.

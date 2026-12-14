@@ -1,5 +1,5 @@
 /**
- * Live listening feed from the Last.fm worker proxy (workers/listening).
+ * Live listening feed from the Spotify worker proxy (workers/listening).
  * Runtime data, deliberately not a content collection — it is texture, not a
  * feature. Nothing here renders in prerendered HTML; every consumer fills in
  * after the first client-side fetch and hides on any failure. State ladder:

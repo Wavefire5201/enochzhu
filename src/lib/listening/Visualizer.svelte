@@ -1,5 +1,5 @@
 <script lang="ts">
-	// decorative equalizer — no real audio data exists (last.fm has none), so the
+	// decorative equalizer — no real audio data exists (the feed has none), so the
 	// bars are random: random resting heights, random tempo and phase per bar.
 	// reduced motion freezes them at their random heights. aria-hidden throughout.
 	interface Props {
