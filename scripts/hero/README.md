@@ -49,13 +49,36 @@ reads a flat hazy background as the nearest surface in the frame, which the
 percentile normalisation then stretches the whole map around. `--infer-size` is
 the long edge for da3, not a square side.
 
-## the three commands
+## the four commands
 
 ```sh
 uv run scripts/hero/backdrops.py                    # photos + depth from input.txt
+uv run scripts/hero/mobile-textures.py              # light texture set for phones
 node scripts/hero/capture-posters.mjs --missing     # poster webps for new pairs
 npm run build
 ```
+
+`mobile-textures.py` writes `static/hero/mobile/<id>.webp` (1440px photo) and
+`static/hero/mobile/depth/<id>.webp` (960px, 8-bit) — ~50-250 KB a backdrop
+instead of ~2 MB. Phones (coarse pointer or < 640px) load these; the renderer
+falls back to the full files if one is missing, so a forgotten run is slower,
+not broken. Pass ids to redo only some.
+
+`capture-posters.mjs` uses playwright's own chromium; set
+`CHROMIUM_PATH=/usr/bin/chromium` to use a system browser instead.
+
+## a depth map from elsewhere
+
+```sh
+uv run scripts/hero/import-depth.py ~/Downloads/map.jpeg forest-road-gemini --photo forest-road
+```
+
+takes a depth image framed like an existing photo (near = bright, `--invert`
+otherwise), resizes it to 1920x800, applies the same percentile normalisation
+and soften as `backdrops.py`, and writes the packed png. add the `pairs.ts`
+entry and the `app.html` rotation id by hand, then run the mobile and poster
+steps for the new id. `/?hero=<id>` pins a backdrop, which is the only way to
+pick one on a phone.
 
 `backdrops.py` writes `static/hero/<id>.jpeg` and `static/hero/depth/<id>.png`,
 splices the entry into `src/lib/hero/pairs.ts`, adds the id to the rotation list

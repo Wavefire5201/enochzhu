@@ -313,7 +313,12 @@ async function main() {
 		await waitForServer(`http://localhost:${opts.port}/`);
 		// only a permission to fall back to software gl where there is no gpu —
 		// not a switch that forces it, so a real gpu still renders the poster
-		browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+		// CHROMIUM_PATH=/usr/bin/chromium uses a system browser instead of a
+		// playwright download
+		browser = await chromium.launch({
+			executablePath: process.env.CHROMIUM_PATH || undefined,
+			args: ["--enable-unsafe-swiftshader"],
+		});
 		for (const pair of selected)
 			for (const size of SIZES)
 				await capture(browser, pair, size, opts, useCwebp);

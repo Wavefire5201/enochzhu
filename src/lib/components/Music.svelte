@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { toCdAlbums } from "$lib/cd-wall/albums";
 	import CdWall from "$lib/cd-wall/CdWall.svelte";
+	import { coverThumbSrcset } from "$lib/music/cover-thumbs";
 	import type { Entry } from "$lib/content";
 	import type { Music } from "$lib/content/schema";
 	// Recently-played strip is parked for now — the section is the wall alone.
@@ -48,6 +49,8 @@
 								>
 									<img
 										src={entry.meta.cover}
+										srcset={coverThumbSrcset(entry.meta.cover)}
+										sizes="(min-width: 640px) 25vw, 50vw"
 										alt="{entry.meta.title}{entry.meta.artist
 											? ` — ${entry.meta.artist}`
 											: ''}"
@@ -58,6 +61,8 @@
 							{:else}
 								<img
 									src={entry.meta.cover}
+									srcset={coverThumbSrcset(entry.meta.cover)}
+									sizes="(min-width: 640px) 25vw, 50vw"
 									alt="{entry.meta.title}{entry.meta.artist
 										? ` — ${entry.meta.artist}`
 										: ''}"

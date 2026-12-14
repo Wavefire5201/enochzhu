@@ -22,7 +22,11 @@
 				previous = sessionStorage.getItem("hero-pair");
 			} catch {}
 			const choices = pairs.filter((id) => id !== previous);
-			const selected = choices[Math.floor(Math.random() * choices.length)];
+			// ?hero=<id> pins a backdrop — phones have no switcher to test with
+			const pinned = new URLSearchParams(location.search).get("hero");
+			const selected = pairs.includes(pinned)
+				? pinned
+				: choices[Math.floor(Math.random() * choices.length)];
 			document.documentElement.dataset.heroPair = selected;
 			try {
 				sessionStorage.setItem("hero-pair", selected);
@@ -36,7 +40,8 @@
 				preload.rel = "preload";
 				preload.as = "image";
 				preload.imageSrcset = `/hero/${selected}-poster-800.webp 800w, /hero/${selected}-poster-1600.webp 1600w`;
-				preload.imageSizes = "100vw";
+				// keep in step with POSTER_SIZES in src/lib/hero/pairs.ts
+				preload.imageSizes = "(max-width: 639px) 260px, 100vw";
 				preload.fetchPriority = "high";
 				document.head.append(preload);
 			}

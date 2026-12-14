@@ -1,7 +1,8 @@
 import { buildGlyphAtlas, DEFAULT_CHARSET } from "./glyph-atlas";
 import type { GlyphParams } from "./glyph-params";
 import { glyphFragmentShader, glyphVertexShader } from "./glyph-shaders";
-import type { HeroPair } from "./pairs";
+import { HERO_BLUE_NOISE, type HeroPair, heroTextures } from "./pairs";
+import { fetchTexture, releaseTexture } from "./texture-cache";
 
 export interface GlyphRendererOptions {
 	pair: HeroPair;
@@ -22,7 +23,6 @@ export interface GlyphRenderer {
 }
 
 const MAX_DPR = 1.75;
-const BLUE_NOISE_URL = "/hero/bluenoise64.png";
 
 function compile(
 	gl: WebGL2RenderingContext,
@@ -46,11 +46,35 @@ function hexToVec3(hex: string): [number, number, number] {
 	return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
-async function loadBitmap(url: string): Promise<ImageBitmap> {
-	const res = await fetch(url);
-	if (!res.ok) throw new Error(`failed to fetch ${url}: ${res.status}`);
-	return createImageBitmap(await res.blob());
+async function loadBitmap(
+	url: string,
+	options?: ImageBitmapOptions,
+): Promise<ImageBitmap> {
+	const blob = await fetchTexture(url);
+	releaseTexture(url);
+	return createImageBitmap(blob, options);
 }
+
+/** The light (mobile) file first; the full one if it is missing or broken. */
+async function loadPreferred(
+	preferred: string,
+	full: string,
+	options?: ImageBitmapOptions,
+): Promise<ImageBitmap> {
+	if (preferred === full) return loadBitmap(full, options);
+	try {
+		return await loadBitmap(preferred, options);
+	} catch {
+		return loadBitmap(full, options);
+	}
+}
+
+// Depth is data, not colour: no colour-space conversion, no premultiply, or
+// the decoded values drift from what the encoder wrote.
+const RAW: ImageBitmapOptions = {
+	colorSpaceConversion: "none",
+	premultiplyAlpha: "none",
+};
 
 export async function createGlyphRenderer(
 	canvas: HTMLCanvasElement,
@@ -157,10 +181,11 @@ export async function createGlyphRenderer(
 		glyphCount = atlas.count;
 	};
 
+	const textures = heroTextures(opts.pair);
 	const [photo, depth, noise] = await Promise.all([
-		loadBitmap(opts.pair.photo),
-		loadBitmap(opts.pair.depth),
-		loadBitmap(BLUE_NOISE_URL),
+		loadPreferred(textures.photo, opts.pair.photo),
+		loadPreferred(textures.depth, opts.pair.depth, RAW),
+		loadBitmap(HERO_BLUE_NOISE),
 		uploadAtlas(opts.charset ?? DEFAULT_CHARSET),
 	]);
 	if (destroyed) throw new Error("destroyed during load");

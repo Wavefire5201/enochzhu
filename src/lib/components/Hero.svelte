@@ -4,7 +4,15 @@
 	import type { About } from "$lib/content/schema";
 	import type { TiltStatus } from "$lib/hero/glyph-renderer";
 	import type { HeroPair } from "$lib/hero/pairs";
-	import { heroPairById, heroPairs, posterSrcset } from "$lib/hero/pairs";
+	import {
+		HERO_BLUE_NOISE,
+		heroPairById,
+		heroPairs,
+		heroTextures,
+		posterSrcset,
+	} from "$lib/hero/pairs";
+	import { fetchTexture } from "$lib/hero/texture-cache";
+	import { heroWarmed } from "$lib/load-order";
 
 	interface Props {
 		about: About;
@@ -27,6 +35,12 @@
 	let finishing = false;
 	let revealTimer: ReturnType<typeof setTimeout> | undefined;
 	let ackTimer: ReturnType<typeof setTimeout> | undefined;
+	// resolves when the poster (the LCP) is decoded — the cue for phones to start
+	// fetching the shader's textures without competing with it
+	let posterArrived: () => void = () => {};
+	const posterShown = new Promise<void>((resolve) => {
+		posterArrived = resolve;
+	});
 
 	let GlyphCanvas = $state<Component | null>(null);
 	let tiltStatus = $state<TiltStatus | null>(null);
@@ -46,6 +60,7 @@
 	function finishArrival() {
 		if (finishing) return;
 		finishing = true;
+		posterArrived();
 
 		if (!loaderVisible) {
 			posterReady = true;
@@ -95,15 +110,22 @@
 			if (posterEl?.complete && posterEl.naturalWidth > 0) finishArrival();
 		});
 
-		if (reducedMotion) return;
+		// Anything that will not run the shader frees the network for the wall now.
+		if (reducedMotion) {
+			heroWarmed();
+			return;
+		}
 
 		const probe = document.createElement("canvas");
-		if (!probe.getContext("webgl2")) return;
+		if (!probe.getContext("webgl2")) {
+			heroWarmed();
+			return;
+		}
 
-		// Keep the mobile startup path static. Starting the continuous WebGL render
-		// loop immediately blocks the main thread on slower phones, even though the
-		// poster already provides the complete hero. Touch/keyboard input still
-		// wakes the shader; pointer-first devices also retain the delayed warm-up.
+		// Never start the WebGL loop during load: on slower phones it blocks the
+		// main thread while the poster already provides the complete hero. Touch
+		// or keyboard input wakes the shader; otherwise phones wait for the
+		// warm-up below, pointer-first devices for the delayed start.
 		// No 'scroll': hydration scroll-restoration fires it without user intent.
 		const mobileFirst =
 			window.matchMedia("(max-width: 639px)").matches ||
@@ -116,9 +138,10 @@
 			? (["pointerdown", "touchstart", "keydown"] as const)
 			: (["pointermove", "wheel", "keydown"] as const);
 		let started = false;
+		let disposed = false;
 
 		const start = async () => {
-			if (started) return;
+			if (started || disposed) return;
 			started = true;
 			cleanup();
 			try {
@@ -138,8 +161,54 @@
 			window.addEventListener(name, start, { once: false, passive: true });
 		}
 
-		return cleanup;
+		// Phones: the shader used to wait for a tap and THEN fetch ~2 MB of
+		// textures behind the CD wall's prefetch, so it effectively never showed.
+		// Now, once the poster is up, fetch the light texture set (~60-250 KB)
+		// and the shader chunk, hand the network to the wall, and wake the
+		// shader on an idle slice. A tap still starts it sooner, sharing the
+		// same in-flight downloads. Save-Data keeps the old tap-only path.
+		const saveData =
+			(navigator as Navigator & { connection?: { saveData?: boolean } })
+				.connection?.saveData === true;
+		if (mobileFirst && !saveData && pair) {
+			const warmPair = pair;
+			const textures = heroTextures(warmPair);
+			const poster = Promise.race([
+				posterShown,
+				new Promise<void>((resolve) => setTimeout(resolve, 5000)),
+			]);
+			void poster
+				.then(() =>
+					Promise.allSettled([
+						fetchTexture(textures.photo),
+						fetchTexture(textures.depth),
+						fetchTexture(HERO_BLUE_NOISE),
+						import("$lib/hero/GlyphCanvas.svelte"),
+					]),
+				)
+				.then(() => {
+					heroWarmed();
+					if (disposed || started) return;
+					whenIdle(() => void start(), 2000);
+				});
+		} else {
+			heroWarmed();
+		}
+
+		return () => {
+			disposed = true;
+			cleanup();
+		};
 	});
+
+	// start() checks `disposed`, so a late callback after unmount is a no-op
+	function whenIdle(callback: () => void, timeout: number) {
+		if (typeof window.requestIdleCallback === "function") {
+			window.requestIdleCallback(callback, { timeout });
+		} else {
+			setTimeout(callback, timeout / 4);
+		}
+	}
 
 	onDestroy(() => {
 		clearTimeout(revealTimer);

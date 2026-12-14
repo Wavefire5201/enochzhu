@@ -135,13 +135,68 @@ export function heroPairById(id: string | undefined): HeroPair | undefined {
 	return heroPairs.find((pair) => pair.id === id);
 }
 
-/** srcset/sizes for a pair's poster — shared by Hero, FogNotFound, proto. */
+/**
+ * Phones always take the 800w poster. With an honest `100vw` a 3x phone asks
+ * for ~1200px and pulls the 1600w file (~300 KB) — on a slow link that delays
+ * the poster, and with it the shader, by seconds. The poster is only on
+ * screen until the shader fades in, so the smaller still is the right trade.
+ * app.html's preload must use the same string or the phone downloads both.
+ */
+export const POSTER_SIZES = "(max-width: 639px) 260px, 100vw";
+
+/** srcset/sizes for a pair's poster — shared by Hero and FogNotFound. */
 export function posterSrcset(pair: HeroPair): {
 	srcset: string;
 	sizes: string;
 } {
 	return {
 		srcset: `${pair.poster.small} 800w, ${pair.poster.large} 1600w`,
-		sizes: "100vw",
+		sizes: POSTER_SIZES,
 	};
+}
+
+/** Tiling blue-noise for the dither branch (scripts/gen-bluenoise.py). */
+export const HERO_BLUE_NOISE = "/hero/bluenoise64.png";
+
+export interface HeroTextures {
+	photo: string;
+	depth: string;
+}
+
+/**
+ * The phone texture set, derived from the full paths by convention —
+ * scripts/hero/mobile-textures.py writes them: a 1440px WebP photo and a
+ * 960px 8-bit WebP depth map, ~50-200 KB a backdrop against ~2 MB for the
+ * full jpeg + packed 16-bit png.
+ */
+export function mobileTextures(pair: HeroPair): HeroTextures {
+	return {
+		photo: pair.photo.replace(
+			/^\/hero\/([^/]+)\.jpe?g$/,
+			"/hero/mobile/$1.webp",
+		),
+		depth: pair.depth.replace(
+			/^\/hero\/depth\/([^/]+)\.png$/,
+			"/hero/mobile/depth/$1.webp",
+		),
+	};
+}
+
+/**
+ * Phones and tablets get the light set: they are the likely metered or slow
+ * connections, and cover-fit crops a portrait screen to a fifth of the photo
+ * anyway. Touch laptops (fine pointer, wide viewport) keep the full set.
+ */
+export function prefersLightTextures(): boolean {
+	return (
+		window.matchMedia("(max-width: 639px)").matches ||
+		window.matchMedia("(pointer: coarse)").matches
+	);
+}
+
+/** The texture urls this device should load for a pair. */
+export function heroTextures(pair: HeroPair): HeroTextures {
+	return prefersLightTextures()
+		? mobileTextures(pair)
+		: { photo: pair.photo, depth: pair.depth };
 }

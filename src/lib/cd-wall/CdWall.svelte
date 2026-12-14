@@ -4,6 +4,8 @@
 	import { albumIndexAt } from "./layout";
 	import { PreviewPlayer } from "./preview-player.svelte";
 	import { DEFAULT_WALL_CASE_MODEL, DEFAULT_WALL_HDRI_PATH } from "./models";
+	import { afterHeroWarm } from "$lib/load-order";
+	import { coverThumbSrcset } from "$lib/music/cover-thumbs";
 
 	interface Props {
 		albums: CdAlbum[];
@@ -91,7 +93,10 @@
 	// Warm the HTTP cache for the wall's heaviest assets so its own loaders hit
 	// cache the instant it mounts — this is what makes "scroll down and it's
 	// already there" true instead of watching textures pop in.
-	function prefetchAssets(): Promise<void> {
+	async function prefetchAssets(): Promise<void> {
+		// the hero is on screen and this section is not: let its textures land
+		// first (bounded — see load-order.ts)
+		await afterHeroWarm();
 		return Promise.allSettled(
 			[
 				DEFAULT_WALL_HDRI_PATH,
@@ -133,7 +138,8 @@
 
 		const warmWall = () => {
 			warmAssets ??= prefetchAssets();
-			void preloadWall();
+			// the three chunk is ~345 KB: same queue as the assets, behind the hero
+			void afterHeroWarm().then(preloadWall);
 		};
 		const idle = (callback: () => void, timeout: number) => {
 			if ("requestIdleCallback" in window) {
@@ -151,6 +157,9 @@
 		const mountWall = async () => {
 			if (mountStarted || disposed) return;
 			mountStarted = true;
+			// the 20s budget below is for the wall's own downloads, not the wait
+			await afterHeroWarm();
+			if (disposed) return;
 			// A stalled chunk or texture must not leave the content hidden forever.
 			loadTimer = setTimeout(() => {
 				if (!wallReady) fail();
@@ -234,6 +243,8 @@
 				<li class="w-36 shrink-0 snap-start sm:w-44">
 					<img
 						src={album.cover}
+						srcset={coverThumbSrcset(album.cover)}
+						sizes="(min-width: 640px) 176px, 144px"
 						alt="{album.title}{album.artist
 							? ` — ${album.artist}`
 							: ''} album cover"

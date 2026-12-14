@@ -9,10 +9,11 @@ export default defineConfig({
 		tailwindcss(),
 		sveltekit({
 			extensions: [".svelte", ".md"],
-			// Collapse the route's tiny component styles into one inline block. On a
-			// throttled mobile connection, six sub-4 kB stylesheets cost far more in
-			// request latency than they save through independent caching.
-			inlineStyleThreshold: 4096,
+			// Inline every stylesheet, the 44 kB (9 kB gz) global one included. On a
+			// throttled phone the external sheet was a render-blocking round trip:
+			// inlining took first paint from ~850 to ~415 ms. The cost is ~9 kB gz
+			// per HTML page and no cross-page CSS cache, fine for a site this size.
+			inlineStyleThreshold: 48_000,
 			preprocess: [mdsvex({ extensions: [".md"] })],
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
