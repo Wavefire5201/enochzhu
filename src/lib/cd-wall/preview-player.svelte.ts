@@ -1,3 +1,4 @@
+import { albumTracks, findTrack } from "./itunes";
 import type { CdAlbum } from "./albums";
 
 /**
@@ -84,13 +85,24 @@ export class PreviewPlayer {
 			return;
 		}
 
-		// 2. Search Query (custom track or album title)
-		const trackOrTitle = album.previewTrack || album.title;
-		const query = [album.artist, trackOrTitle].filter(Boolean).join(" ");
+		// 2. The chosen track, or whatever a search for the album turns up
+		const query = [album.artist, album.title].filter(Boolean).join(" ");
 		if (!query) return;
 		this.loading = true;
 		const reqId = ++this.#reqId;
 		try {
+			const chosen =
+				album.previewTrack &&
+				findTrack(
+					await albumTracks(album.artist ?? "", album.title),
+					album.previewTrack,
+				);
+			if (reqId !== this.#reqId) return;
+			if (chosen) {
+				this.previewUrl = chosen.previewUrl;
+				if (this.#wantPlay) this.open();
+				return;
+			}
 			const res = await fetch(
 				`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=5`,
 			);
