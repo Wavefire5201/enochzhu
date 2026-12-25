@@ -160,6 +160,7 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			artist: "electric guest",
 			year: 2017,
 			cover: "/music/plural.jpg",
+			video: "/music/plural.mp4",
 			color: "#ffffff",
 			previewTrack: "zero",
 		},
