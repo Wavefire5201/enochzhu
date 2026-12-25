@@ -3,7 +3,9 @@ import type { musicSchema } from "$lib/content/schema";
 
 /**
  * The CD wall, in order. First the top 20 albums of all time by Last.fm plays
- * (Wavefire_, 2026-12-25), then a few that belong here without the numbers.
+ * (Wavefire_, 2026-12-25), then a few that belong here without the numbers, then
+ * picks from his top 200 songs on Spotify. previewTrack is his most played song
+ * on the album where it made that list.
  */
 export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 	[
@@ -17,6 +19,7 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			cover: "/music/kin.jpg",
 			video: "/music/kin.mp4",
 			color: "#ffffff",
+			previewTrack: "dollar",
 		},
 		{
 			slug: "absolution",
@@ -28,6 +31,7 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			cover: "/music/absolution.jpg",
 			video: "/music/absolution.mp4",
 			color: "#c8caca",
+			previewTrack: "time is running out",
 		},
 		{
 			slug: "grief-chapter",
@@ -39,6 +43,7 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			cover: "/music/grief-chapter.jpg",
 			video: "/music/grief-chapter.mp4",
 			color: "#da1202",
+			previewTrack: "nobody escapes",
 		},
 		{
 			slug: "yumeno-garden",
@@ -70,6 +75,7 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			cover: "/music/submarine.jpg",
 			video: "/music/submarine.mp4",
 			color: "#c8caca",
+			previewTrack: "echo",
 		},
 		{
 			slug: "charm",
@@ -80,6 +86,7 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			year: 2024,
 			cover: "/music/charm.jpg",
 			color: "#85643c",
+			previewTrack: "juna",
 		},
 		{
 			slug: "equus-caballus",
@@ -90,6 +97,7 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			year: 2025,
 			cover: "/music/equus-caballus.jpg",
 			color: "#b9966d",
+			previewTrack: "to ease you",
 		},
 		{
 			slug: "the-2nd-law",
@@ -110,6 +118,7 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			year: 2006,
 			cover: "/music/black-holes-and-revelations.jpg",
 			color: "#b6522a",
+			previewTrack: "supermassive black hole",
 		},
 		{
 			slug: "equus-asinus",
@@ -120,6 +129,7 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			year: 2025,
 			cover: "/music/equus-asinus.jpg",
 			color: "#797160",
+			previewTrack: "i come with mud",
 		},
 		{
 			slug: "the-modern-western-world",
@@ -151,6 +161,7 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			year: 2017,
 			cover: "/music/plural.jpg",
 			color: "#ffffff",
+			previewTrack: "zero",
 		},
 		{
 			slug: "ice-melt",
@@ -173,6 +184,7 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			cover: "/music/origin-of-symmetry.jpg",
 			video: "/music/origin-of-symmetry.mp4",
 			color: "#f19800",
+			previewTrack: "bliss",
 		},
 		{
 			slug: "hybrid-theory",
@@ -184,6 +196,7 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			cover: "/music/hybrid-theory.jpg",
 			video: "/music/hybrid-theory.mp4",
 			color: "#180c0c",
+			previewTrack: "in the end",
 		},
 		{
 			slug: "water-your-garden",
@@ -204,6 +217,7 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			year: 2021,
 			cover: "/music/untourable-album.jpg",
 			color: "#516070",
+			previewTrack: "tree among shrubs",
 		},
 		{
 			slug: "in-rainbows",
@@ -214,6 +228,7 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			year: 2007,
 			cover: "/music/in-rainbows.jpg",
 			color: "#dc6630",
+			previewTrack: "jigsaw falling into place",
 		},
 		{
 			slug: "life-is-but-a-dream",
@@ -235,6 +250,7 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			year: 2025,
 			cover: "/music/melt.jpg",
 			color: "#080808",
+			previewTrack: "vueltas",
 		},
 		{
 			slug: "the-wow!-signal",
@@ -246,5 +262,86 @@ export const musicEntries: (z.input<typeof musicSchema> & { slug: string })[] =
 			cover: "/music/the-wow!-signal.jpg",
 			video: "/music/the-wow!-signal.mp4",
 			color: "#c8caca",
+			previewTrack: "the dark forest",
+		},
+		{
+			slug: "10k",
+			link: "https://open.spotify.com/album/45uZQwpr5tWdNQloLHYuLn",
+			kind: "album",
+			title: "10k",
+			artist: "electric guest",
+			year: 2025,
+			cover: "/music/10k.jpg",
+			video: "/music/10k.mp4",
+			color: "#0048ff",
+			previewTrack: "till the morning",
+		},
+		{
+			slug: "iron",
+			link: "https://open.spotify.com/album/1I37eoXjALZ9dOLeYOgJdQ",
+			kind: "album",
+			title: "iron",
+			artist: "post animal",
+			year: 2025,
+			cover: "/music/iron.jpg",
+			color: "#2c282d",
+			previewTrack: "setting sun",
+		},
+		{
+			slug: "a-stranger-to-you",
+			link: "https://open.spotify.com/album/6cIaFWlRULnxMrYsiRnBXv",
+			kind: "album",
+			title: "a stranger to you",
+			artist: "loathe",
+			year: 2026,
+			cover: "/music/a-stranger-to-you.jpg",
+			video: "/music/a-stranger-to-you.mp4",
+			color: "#a6afac",
+			previewTrack: "the ladder",
+		},
+		{
+			slug: "but-here-we-are",
+			link: "https://open.spotify.com/album/4wp4aWWpoYfNcspimVAnel",
+			kind: "album",
+			title: "but here we are",
+			artist: "foo fighters",
+			year: 2023,
+			cover: "/music/but-here-we-are.jpg",
+			video: "/music/but-here-we-are.mp4",
+			color: "#fefefe",
+			previewTrack: "rescued",
+		},
+		{
+			slug: "the-crux",
+			link: "https://open.spotify.com/album/1xQGeKOIMZrPBUlDJuqZGQ",
+			kind: "album",
+			title: "the crux",
+			artist: "djo",
+			year: 2025,
+			cover: "/music/the-crux.jpg",
+			color: "#3d81be",
+			previewTrack: "golden line",
+		},
+		{
+			slug: "pacific",
+			link: "https://open.spotify.com/album/6PnbwR4pgQQZDrLUdw6Kc7",
+			kind: "album",
+			title: "pacific",
+			artist: "hosono, suzuki & yamashita",
+			year: 1978,
+			cover: "/music/pacific.jpg",
+			color: "#3c6b94",
+			previewTrack: "kiska",
+		},
+		{
+			slug: "so-much-for-stardust",
+			link: "https://open.spotify.com/album/5rHd8n9uWIpq9w0PP5ZcI3",
+			kind: "album",
+			title: "so much (for) stardust",
+			artist: "fall out boy",
+			year: 2023,
+			cover: "/music/so-much-for-stardust.jpg",
+			color: "#080808",
+			previewTrack: "so much (for) stardust",
 		},
 	];
