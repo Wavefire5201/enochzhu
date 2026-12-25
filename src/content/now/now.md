@@ -7,7 +7,7 @@ updated: 2026-12-25
 - [cuaya](https://cuaya.co)
 - [texas marine robotics](https://texasmarinerobotics.com) autonomy stack and website
 - [monod](https://github.com/Wavefire5201/monod)
-- [moonline](https://github.com/Wavefire5201/monoline)
+- [monoline](https://github.com/Wavefire5201/monoline)
 
 <!-- ## currently reading -->
 <!---->
