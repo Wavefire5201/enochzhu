@@ -2,11 +2,19 @@
 	import { T, useTask, useThrelte } from "@threlte/core";
 	import { interactivity } from "@threlte/extras";
 	import { onDestroy, untrack } from "svelte";
-	import type { Mesh as ThreeMesh, Object3D, Texture } from "three";
+	import type {
+		Loader,
+		WebGLRenderTarget,
+		Mesh as ThreeMesh,
+		Object3D,
+		PixelFormat,
+		Texture,
+	} from "three";
 	import {
 		Box3,
 		BufferGeometry,
 		CanvasTexture,
+		DataTexture,
 		RingGeometry,
 		Color,
 		DoubleSide,
@@ -22,18 +30,18 @@
 		TextureLoader,
 		Vector2,
 		Vector3,
-		AgXToneMapping,
+		NeutralToneMapping,
 	} from "three";
+	import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 	import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 	import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
 	import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 	import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 	import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 	import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-	import { EXRLoader } from "three/examples/jsm/loaders/EXRLoader.js";
-	import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
 	import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 	import { dequantize, modelLoader } from "./gltf";
+	import { decodeRoom, loadRoom, reflectRoom } from "./room";
 	import type { CdAlbum } from "./albums";
 	import CdCase from "./CdCase.svelte";
 	import type { PreviewPlayer } from "./preview-player.svelte";
@@ -46,7 +54,7 @@
 		type DitherDiscOptions,
 		DEFAULT_DITHER_DISC_OPTIONS,
 	} from "./disc-art";
-	import { albumIndexAt, floorMod, poolSize } from "./layout";
+	import { albumIndexAt, poolSize } from "./layout";
 	import {
 		BOOKLET_RECT,
 		CASE_MODEL_HUB,
@@ -55,6 +63,7 @@
 	} from "./models";
 	import type { WallScroll } from "./scroll";
 	import { createCoverCache } from "./textures";
+	import { createDiscDither } from "./disc-dither";
 	import { createVideoCache } from "./video-textures";
 
 	interface Props {
@@ -93,6 +102,13 @@
 		showBackground?: boolean;
 		/** desaturate HDR lighting to keep reflections neutral */
 		environmentDesaturation?: number;
+		/** linear HDR level subtracted from the GLASS's copy of the environment so
+		 * only its bright window reflects (see DEFAULT_CD_CASE_SCENE.environmentFloor) */
+		environmentFloor?: number;
+		/** film grain strength on the rendered cases; 0 disables the pass */
+		grainAmount?: number;
+		/** how solid the cover insert is; below 1 the disc shows through */
+		coverOpacity?: number;
 		/** proto only: use the authored lightbox for lighting/reflections */
 		lightboxEnabled?: boolean;
 		/**
@@ -190,6 +206,13 @@
 		showBackground = DEFAULT_CD_CASE_SCENE.showBackground,
 		lightboxEnabled = DEFAULT_CD_CASE_SCENE.lightboxEnabled,
 		environmentDesaturation = DEFAULT_CD_CASE_SCENE.environmentDesaturation,
+		environmentFloor = DEFAULT_CD_CASE_SCENE.environmentFloor,
+		grainAmount = DEFAULT_CD_CASE_SCENE.grainAmount,
+		// DEBUG(cover): temporary ?cover= override for tuning, remove
+		coverOpacity = Number(
+			new URLSearchParams(location.search).get("cover") ??
+				DEFAULT_CD_CASE_SCENE.coverOpacity,
+		),
 		showRig = false,
 		// Tuned in /proto/cd-case against the Sketchfab reference. The through-line:
 		// SMALL, BRIGHT emitters. A big dim panel reflects as a veil over the whole
@@ -243,9 +266,8 @@
 	// RectAreaLight renders black without its LTC lookup tables. One-time, global.
 	RectAreaLightUniformsLib.init();
 
-	// The glass reflects the PMREM'd HDRI. The exposed CD face is assigned the
-	// original 4K equirectangular map once it loads: this keeps its mirror detail
-	// above PMREM's filtered resolution while retaining physically softened glass.
+	// Trays and soft light come from the PMREM'd room. The glass and the disc are
+	// mirrors, so they read the panorama itself (see room.ts).
 
 	// ——— bloom (proto + perspective wall) ———
 	// A bright emitter without bloom is just a white shape; bloom is what makes
@@ -258,8 +280,50 @@
 		const composer = new EffectComposer(renderer);
 		const renderPass = new RenderPass(scene, camera.current);
 		const bloomPass = new UnrealBloomPass(new Vector2(1, 1), 0, 0.4, 0.85);
+		// Film grain, in linear light before tone mapping, scaled by the pixel's
+		// own brightness (like real shot noise) and by its ALPHA: the canvas is
+		// transparent around the cases, and anything that lights up those pixels
+		// reveals the canvas rectangle against the page (why a screen-space grain
+		// overlay was rejected before). Re-seeded every frame so it shimmers.
+		const grainPass = new ShaderPass({
+			uniforms: {
+				tDiffuse: { value: null },
+				uSeed: { value: 0 },
+				uAmount: { value: 0 },
+				uPixelRatio: { value: 1 },
+			},
+			vertexShader: /* glsl */ `
+				varying vec2 vUv;
+				void main() {
+					vUv = uv;
+					gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+				}`,
+			fragmentShader: /* glsl */ `
+				uniform sampler2D tDiffuse;
+				uniform float uSeed;
+				uniform float uAmount;
+				uniform float uPixelRatio;
+				varying vec2 vUv;
+				float hash(vec2 p) {
+					vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+					p3 += dot(p3, p3.yzx + 33.33);
+					return fract((p3.x + p3.y) * p3.z);
+				}
+				void main() {
+					vec4 color = texture2D(tDiffuse, vUv);
+					// grain sized in CSS pixels so it reads the same on 1x and 2x screens
+					vec2 cell = floor(gl_FragCoord.xy / uPixelRatio);
+					float noise = hash(cell + uSeed) + hash(cell * 1.7 - uSeed) - 1.0;
+					float luminance = dot(max(color.rgb, 0.0), vec3(0.2126, 0.7152, 0.0722));
+					float grain = noise * uAmount * (sqrt(luminance) + 0.015) * color.a;
+					color.rgb = max(color.rgb * (1.0 + grain), color.rgb + grain);
+					color.rgb = max(color.rgb, 0.0);
+					gl_FragColor = color;
+				}`,
+		});
 		composer.addPass(renderPass);
 		composer.addPass(bloomPass);
+		composer.addPass(grainPass);
 		// OutputPass LAST, and it must stay last: it is what tone-maps and encodes
 		// to sRGB. Put anything after it and that pass renders an already-encoded
 		// image to the canvas, which encodes it a second time — double sRGB, which
@@ -275,15 +339,19 @@
 			bloomPass.strength = bloomStrength;
 			bloomPass.radius = bloomRadius;
 			bloomPass.threshold = bloomThreshold;
+			grainPass.enabled = grainAmount > 0;
+			grainPass.uniforms.uAmount.value = grainAmount;
 		});
 		$effect(() => {
 			composer.setSize($size.width, $size.height);
 			composer.setPixelRatio(renderer.getPixelRatio());
+			grainPass.uniforms.uPixelRatio.value = renderer.getPixelRatio();
 		});
 
 		useTask(
 			() => {
 				renderPass.camera = camera.current;
+				grainPass.uniforms.uSeed.value = (performance.now() * 0.06) % 1000;
 				composer.render();
 			},
 			{ stage: renderStage, autoInvalidate: false },
@@ -427,7 +495,9 @@
 		part.traverse((node) => {
 			const mesh = node as ThreeMesh;
 			if (!mesh.isMesh) return;
-			pieces.push(dequantize(mesh.geometry.clone()).applyMatrix4(mesh.matrixWorld));
+			pieces.push(
+				dequantize(mesh.geometry.clone()).applyMatrix4(mesh.matrixWorld),
+			);
 		});
 		if (pieces.length === 0) return null;
 		if (pieces.length === 1) return pieces[0];
@@ -596,6 +666,10 @@
 		clearcoatRoughness: 0.04,
 		envMapIntensity: 1.4,
 	});
+	// The lid has its own envMap (the floored room), so it no longer inherits
+	// scene.environmentRotation. Share the SAME Euler: every scroll/inspect
+	// update mutates it in place, so the glass turns with the room for free.
+	lidMaterial.envMapRotation = scene.environmentRotation;
 	$effect(() => {
 		// A printed disc style flips the disc from bare iridescent metal to a
 		// matte label with shiny clamp/edge rings; the map textures are applied in
@@ -609,8 +683,7 @@
 		discMaterial.color.set("#e2e2de");
 		discMaterial.emissive.set("#000000");
 		discMaterial.emissiveIntensity = 0;
-		// The raw 4K equirectangular source is used for the shiny CD face reflections
-		discMaterial.envMap = hdriSource;
+		discMaterial.envMap = discEnvironment;
 		const charcoal = caseModel === "charcoal";
 		// Preserve each folder's tray MTL profile. Both variants deliberately use
 		// the same clean glass below—there is no fingerprint roughness texture.
@@ -632,7 +705,12 @@
 		// The wall can now show its HDRI backdrop as well as the preview. Both
 		// need the same display transform or the EXR renders almost black on the
 		// live page even though it is lighting the cases correctly.
-		renderer.toneMapping = AgXToneMapping;
+		// Neutral, not AgX: the covers are unlit sRGB art, and the OutputPass
+		// tone-maps the WHOLE frame (a material's toneMapped flag is ignored when
+		// rendering through the composer). AgX desaturates and compresses that
+		// art into a grey, foggy wash; Khronos PBR Neutral keeps base colours
+		// true and only rolls off the HDR glints.
+		renderer.toneMapping = NeutralToneMapping;
 		renderer.toneMappingExposure = exposure;
 	});
 
@@ -655,10 +733,12 @@
 		toneMapped: true,
 	});
 
-	// Build the disc maps for whichever face is active: the proto's single album,
-	// or (on the live wall) the album of the currently-open case. Only the opened
-	// disc is ever visible, so one shared material is enough. "art"/"halftone"
-	// load the cover, so this is async; the scalar props live in the effect above.
+	// The live wall's print, redrawn from the cover as it plays.
+	const discDither = createDiscDither(renderer);
+
+	// Build the disc maps for the proto's chosen face; the live wall uses
+	// discDither instead. "art"/"halftone" load the cover, so this is async; the
+	// scalar props live in the effect above.
 	// GPU resources are cached imperatively; mutations must not retrigger effects.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const discMapsCache = new Map<string, DiscMaps>();
@@ -681,8 +761,9 @@
 		discMaps = null;
 	}
 	$effect(() => {
+		if (!preview) return;
 		const style = activeStyle;
-		const album = preview ? albums[0] : openedAlbum;
+		const album = albums[0];
 		// Read each tuner field inside the effect. The face builder is async, so
 		// passing the options object alone would only track its identity and a
 		// slider move would not necessarily rebuild the canvas texture.
@@ -693,9 +774,9 @@
 			inkOpacity: halftoneOptions.inkOpacity,
 		};
 		const ditherOpts: DitherDiscOptions = {
-			density: preview ? ditherOptions.density : 256,
-			colorMode: preview ? ditherOptions.colorMode : "bw",
-			contrast: preview ? ditherOptions.contrast : ditherOptions.contrast,
+			density: ditherOptions.density,
+			colorMode: ditherOptions.colorMode,
+			contrast: ditherOptions.contrast,
 		};
 		if (style === "mirror" || !album) {
 			clearDiscMaps();
@@ -736,70 +817,6 @@
 			.catch(() => {});
 		return () => {
 			cancelled = true;
-		};
-	});
-
-	// Pre-warm the dither faces, ONE album per idle slice. Building all of them
-	// at mount piled every cover decode and canvas rasterisation into the frames
-	// where the wall is still starting up. Nothing depends on this — the effect
-	// above builds and caches the face on open — so it yields to anything real.
-	// Order runs outward from the album parked under the camera, since that is
-	// the one a visitor can open first.
-	$effect(() => {
-		if (preview || albums.length === 0) return;
-		const options = halftoneOptions;
-		const ditherOpts: DitherDiscOptions = {
-			density: 256,
-			colorMode: "bw",
-			contrast: ditherOptions.contrast ?? 1.0,
-		};
-		// scroll is a plain object, so this reads the live offset without
-		// subscribing the effect to every frame of scrolling
-		const center = untrack(() =>
-			albumIndexAt(Math.round(scroll.offset / SPACING), albums.length),
-		);
-		const order = [center];
-		for (let d = 1; order.length < albums.length; d++) {
-			order.push(floorMod(center + d, albums.length));
-			if (order.length < albums.length)
-				order.push(floorMod(center - d, albums.length));
-		}
-
-		const idle = typeof requestIdleCallback === "function";
-		const schedule = (fn: () => void) =>
-			idle ? requestIdleCallback(fn) : setTimeout(fn, 0);
-		const unschedule = (handle: number | ReturnType<typeof setTimeout>) => {
-			if (idle) cancelIdleCallback(handle as number);
-			else clearTimeout(handle);
-		};
-
-		let cancelled = false;
-		let pending: number | ReturnType<typeof setTimeout> | null = null;
-		let next = 0;
-		const warmOne = () => {
-			pending = null;
-			if (cancelled || next >= order.length) return;
-			const album = albums[order[next++]];
-			const cacheKey = `dither_${album.id}_256_bw`;
-			if (discMapsCache.has(cacheKey)) {
-				pending = schedule(warmOne);
-				return;
-			}
-			createDiscMaps("dither", album, options, ditherOpts)
-				.then((maps) => {
-					if (cancelled || discMapsCache.has(cacheKey)) maps.dispose();
-					else discMapsCache.set(cacheKey, maps);
-				})
-				.catch(() => {})
-				.finally(() => {
-					if (!cancelled) pending = schedule(warmOne);
-				});
-		};
-		pending = schedule(warmOne);
-
-		return () => {
-			cancelled = true;
-			if (pending !== null) unschedule(pending);
 		};
 	});
 
@@ -924,12 +941,21 @@
 	let lightboxEnvironment: ReturnType<typeof pmrem.fromScene> | null = null;
 	let hdriEnvironment: ReturnType<typeof pmrem.fromEquirectangular> | null =
 		null;
+	// the glass's floored copy of the room — see glassEnvironment()
+	let lidEnvironment: ReturnType<typeof pmrem.fromEquirectangular> | null =
+		null;
 	// Two handles to the same texture, on purpose. The template needs a reactive
 	// one to show the backdrop; the loader effect needs to dispose the previous
 	// texture WITHOUT reading the reactive one — reading it there would make it
 	// a dependency, so the load callback writing it would retrigger the load in
 	// an infinite refetch loop.
 	let hdriSource = $state<Texture | null>(null);
+	/** the disc's own envMap, so its envMapIntensity applies */
+	let discEnvironment = $state.raw<Texture | null>(null);
+	const glassRoom = reflectRoom(lidMaterial, 4096);
+	// the disc is satin, not glass: this width is about its roughness
+	const discRoom = reflectRoom(discMaterial, 1024);
+	let hdriTarget: WebGLRenderTarget | null = null;
 	let hdriDisposable: Texture | null = null;
 	// A tonemapped JPG sibling of the HDRI (same basename, .jpg) is preferred
 	// for the VISIBLE backdrop: lighting only needs a 4K EXR, but a camera
@@ -1007,8 +1033,17 @@
 		hdriDisposable?.dispose();
 		hdriDisposable = null;
 		hdriSource = null;
+		glassRoom.set(null);
+		discRoom.set(null);
+		hdriTarget?.dispose();
+		hdriTarget = null;
+		discEnvironment = null;
 		discMaterial.envMap = null;
 		discMaterial.needsUpdate = true;
+		lidEnvironment?.dispose();
+		lidEnvironment = null;
+		lidMaterial.envMap = null;
+		lidMaterial.needsUpdate = true;
 		hdriBackgroundDisposable?.dispose();
 		hdriBackgroundDisposable = null;
 		hdriBackground = null;
@@ -1018,13 +1053,60 @@
 		if (!path) return;
 
 		const lowerPath = path.toLowerCase();
+		if (lowerPath.endsWith(".log.webp")) {
+			const floor = Math.max(0, environmentFloor);
+			loadRoom(path).then(
+				(room) => {
+					if (request !== hdriRequest) {
+						room.dispose();
+						return;
+					}
+					hdriDisposable = room;
+					const panorama = decodeRoom(renderer, room);
+					hdriEnvironment = pmrem.fromEquirectangular(panorama.texture);
+					scene.environment = hdriEnvironment.texture;
+					lidMaterial.envMap = hdriEnvironment.texture;
+					lidMaterial.needsUpdate = true;
+					// The room's dim walls and ceiling are what the lid reflected as a
+					// grey veil over every cover, so the glass drops them (the floor);
+					// the disc and trays keep the full room.
+					glassRoom.set(room, floor);
+					discRoom.set(room);
+					discEnvironment = hdriEnvironment.texture;
+					discMaterial.envMap = hdriEnvironment.texture;
+					discMaterial.needsUpdate = true;
+					// only a visible backdrop still needs the decoded panorama
+					if (preview) {
+						hdriTarget = panorama;
+						hdriSource = panorama.texture;
+					} else panorama.dispose();
+					onready();
+				},
+				// keep the built-in lightbox if the file is missing or unsupported
+				() => {
+					if (request === hdriRequest) onready();
+				},
+			);
+			return;
+		}
 		const isLdrImage = /\.(jpe?g|png)$/i.test(lowerPath);
-		const loader = lowerPath.endsWith(".exr")
-			? new EXRLoader()
-			: lowerPath.endsWith(".hdr")
-				? new RGBELoader()
-				: new TextureLoader();
-		if (loader instanceof EXRLoader) loader.type = FloatType;
+		// only the proto lab opens raw .exr/.hdr files; the wall never pays for
+		// their decoders
+		async function panoramaLoader(): Promise<Loader<Texture>> {
+			if (lowerPath.endsWith(".exr")) {
+				const { EXRLoader } =
+					await import("three/examples/jsm/loaders/EXRLoader.js");
+				const loader = new EXRLoader();
+				loader.type = FloatType;
+				return loader;
+			}
+			if (lowerPath.endsWith(".hdr")) {
+				const { RGBELoader } =
+					await import("three/examples/jsm/loaders/RGBELoader.js");
+				return new RGBELoader();
+			}
+			return new TextureLoader();
+		}
 
 		function neutralizeEnvironment(texture: Texture) {
 			if (environmentDesaturation <= 0 || isLdrImage) return;
@@ -1049,46 +1131,89 @@
 			}
 			texture.needsUpdate = true;
 		}
-		loader.load(
-			path,
-			(texture) => {
-				if (request !== hdriRequest) {
-					texture.dispose();
-					return;
-				}
-				let source: Texture = texture;
-				if (isLdrImage) {
-					texture.colorSpace = SRGBColorSpace;
-					// Cap an oversized LDR panorama (proto's jpgs) and desaturate it
-					// here — LDR data can't run through neutralizeEnvironment's float
-					// path. The production wall uses a real HDR EXR, not this branch.
-					source = processLdr(texture, 4096, environmentDesaturation);
-				} else {
-					neutralizeEnvironment(texture);
-				}
-				hdriEnvironment = pmrem.fromEquirectangular(source);
-				scene.environment = hdriEnvironment.texture;
-				onready();
-				// the raw equirect is kept only so it can be shown as a backdrop;
-				// lighting always comes from the PMREM'd version
-				source.mapping = EquirectangularReflectionMapping;
-				hdriDisposable = source;
-				hdriSource = source;
-				// A disc is effectively a near-mirror. Sampling the original panorama
-				// here retains the source's 4K detail instead of magnifying PMREM's
-				// filtered reflection into visible blocks on a focused case.
-				discMaterial.envMap = source;
-				discMaterial.needsUpdate = true;
-				// A selected JPG is already the authored visible panorama. Reuse it
-				// instead of loading the same file a second time as its own sibling.
-				if (isLdrImage) hdriBackground = source;
-			},
-			undefined,
-			() => {
-				// Keep the built-in lightbox if the file is missing or unsupported.
-				onready();
-			},
-		);
+		// The glass gets its own copy of the room with the dim walls/ceiling cut
+		// away. Those broad mid-tones are what the lid reflected as a grey veil
+		// over every cover; the trays and disc keep the full room as their light.
+		function glassEnvironment(texture: Texture) {
+			const floor = Math.max(0, environmentFloor);
+			const image = texture.image as {
+				data?: Float32Array;
+				width?: number;
+				height?: number;
+			};
+			if (
+				floor <= 0 ||
+				isLdrImage ||
+				!image.data ||
+				!image.width ||
+				!image.height
+			)
+				return null;
+			const data = image.data.slice();
+			const channels = data.length / (image.width * image.height);
+			for (let i = 0; i < data.length; i += channels) {
+				data[i] = Math.max(0, data[i] - floor);
+				data[i + 1] = Math.max(0, data[i + 1] - floor);
+				data[i + 2] = Math.max(0, data[i + 2] - floor);
+			}
+			const floored = new DataTexture(
+				data,
+				image.width,
+				image.height,
+				// EXRLoader emits an uncompressed RGBA (or Red) float format
+				texture.format as PixelFormat,
+				texture.type,
+			);
+			floored.mapping = EquirectangularReflectionMapping;
+			floored.colorSpace = texture.colorSpace;
+			floored.flipY = texture.flipY;
+			floored.needsUpdate = true;
+			const target = pmrem.fromEquirectangular(floored);
+			floored.dispose();
+			return target;
+		}
+		const loaded = (texture: Texture) => {
+			if (request !== hdriRequest) {
+				texture.dispose();
+				return;
+			}
+			let source: Texture = texture;
+			if (isLdrImage) {
+				texture.colorSpace = SRGBColorSpace;
+				// Cap an oversized LDR panorama (proto's jpgs) and desaturate it
+				// here — LDR data can't run through neutralizeEnvironment's float
+				// path. The production wall uses a real HDR EXR, not this branch.
+				source = processLdr(texture, 4096, environmentDesaturation);
+			} else {
+				neutralizeEnvironment(texture);
+			}
+			hdriEnvironment = pmrem.fromEquirectangular(source);
+			scene.environment = hdriEnvironment.texture;
+			lidEnvironment = glassEnvironment(source);
+			lidMaterial.envMap = lidEnvironment?.texture ?? null;
+			lidMaterial.needsUpdate = true;
+			onready();
+			// the raw equirect is kept only so it can be shown as a backdrop;
+			// lighting always comes from the PMREM'd version
+			source.mapping = EquirectangularReflectionMapping;
+			hdriDisposable = source;
+			hdriSource = source;
+			// A disc is effectively a near-mirror. Sampling the original panorama
+			// here retains the source's 4K detail instead of magnifying PMREM's
+			// filtered reflection into visible blocks on a focused case.
+			discEnvironment = source;
+			discMaterial.envMap = source;
+			discMaterial.needsUpdate = true;
+			// A selected JPG is already the authored visible panorama. Reuse it
+			// instead of loading the same file a second time as its own sibling.
+			if (isLdrImage) hdriBackground = source;
+		};
+		// keep the built-in lightbox if the file is missing or unsupported
+		panoramaLoader()
+			.then((loader) => loader.loadAsync(path))
+			.then(loaded, () => {
+				if (request === hdriRequest) onready();
+			});
 		// A JPG sibling is only useful for the visible proto backdrop. The live
 		// wall intentionally hides its HDRI, so probing for a nonexistent sibling
 		// there creates a needless 404 on every visit.
@@ -1156,6 +1281,13 @@
 		scroll.update(delta, performance.now());
 		// pause animated covers whose album scrolled out of the pool this frame
 		videos.sweep();
+		// the video once it has a frame, the still until then
+		if (!preview && openedAlbum) {
+			discDither.update(
+				openedAlbum,
+				videos.get(openedAlbum) ?? covers.get(openedAlbum),
+			);
+		}
 		if (!preview) {
 			const roomYaw = hdriRotation + scroll.offset * HDRI_SCROLL_ROTATION;
 			scene.environmentRotation.set(0, roomYaw, 0);
@@ -1170,6 +1302,8 @@
 		);
 		scene.environment = null;
 		hdriEnvironment?.dispose();
+		lidEnvironment?.dispose();
+		hdriTarget?.dispose();
 		hdriDisposable?.dispose();
 		hdriBackgroundDisposable?.dispose();
 		backdropTexture.dispose();
@@ -1194,6 +1328,7 @@
 		lidMaterial.dispose();
 		discMaterial.dispose();
 		discPrintMaterial.dispose();
+		discDither.dispose();
 		discMaps?.dispose();
 	});
 </script>
@@ -1293,8 +1428,13 @@
 			{caseMaterial}
 			{lidMaterial}
 			{discMaterial}
-			discPrintMaterial={activeStyle !== "mirror" ? discPrintMaterial : null}
+			discPrintMaterial={activeStyle === "mirror"
+				? null
+				: preview
+					? discPrintMaterial
+					: discDither.material}
 			discPrintVisible={activeStyle !== "mirror"}
+			{coverOpacity}
 			caseYaw={configuredYaw}
 			casePitch={configuredPitch}
 			caseRoll={configuredRoll}

@@ -5,6 +5,7 @@
 	import type { CdAlbum } from "./albums";
 	import { albumIndexAt } from "./layout";
 	import type { PreviewPlayer } from "./preview-player.svelte";
+	import { wallRoomPath } from "./models";
 	import Scene from "./Scene.svelte";
 	import { WallScroll } from "./scroll";
 
@@ -243,6 +244,7 @@
 				{active}
 				{albums}
 				perspectiveWall
+				hdriPath={wallRoomPath()}
 				{scroll}
 				{openedSlot}
 				{onopen}

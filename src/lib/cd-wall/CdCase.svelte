@@ -5,11 +5,15 @@
 	import {
 		BackSide,
 		Color,
+		CustomBlending,
 		DoubleSide,
 		DataTexture,
 		MeshBasicMaterial,
 		MeshPhysicalMaterial,
+		OneFactor,
+		OneMinusSrcAlphaFactor,
 		SRGBColorSpace,
+		SrcAlphaFactor,
 		type Texture,
 		CanvasTexture,
 	} from "three";
@@ -41,6 +45,8 @@
 		/** a thin print layer used by metadata-forward proto disc styles */
 		discPrintMaterial: Material | null;
 		discPrintVisible?: boolean;
+		/** how solid the printed insert is; below 1 the disc shows through it */
+		coverOpacity?: number;
 		caseYaw: number;
 		casePitch: number;
 		caseRoll: number;
@@ -99,6 +105,7 @@
 		discMaterial,
 		discPrintMaterial,
 		discPrintVisible = false,
+		coverOpacity = 1,
 		caseYaw,
 		casePitch,
 		caseRoll,
@@ -237,10 +244,26 @@
 	);
 	blankCover.colorSpace = SRGBColorSpace;
 	blankCover.needsUpdate = true;
+	// A printed transparency over the disc, without `transparent: true`. The
+	// lid's transmission pass only renders OPAQUE objects, and the lid writes
+	// depth, so a regular transparent cover behind it would simply vanish.
+	// Instead the cover stays in the opaque list (so the glass transmits it)
+	// but blends: three only forces NoBlending on an opaque material using
+	// NormalBlending, so CustomBlending "over" survives. renderOrder (on the
+	// mesh) draws it after the disc and tray it has to blend over. Alpha uses
+	// One/OneMinusSrcAlpha so the canvas stays opaque where the tray is.
 	const coverMaterial = new MeshBasicMaterial({
 		color: placeholderColor.clone(),
 		map: blankCover,
 		toneMapped: true,
+		blending: CustomBlending,
+		blendSrc: SrcAlphaFactor,
+		blendDst: OneMinusSrcAlphaFactor,
+		blendSrcAlpha: OneFactor,
+		blendDstAlpha: OneMinusSrcAlphaFactor,
+	});
+	$effect(() => {
+		coverMaterial.opacity = coverOpacity;
 	});
 	/** the real cover currently bound, or null while the blank stands in */
 	let coverTexture: Texture | null = null;
@@ -400,6 +423,9 @@
 			discMesh.position.z = discZ + lift;
 		}
 		if (discPrintMesh) {
+			// the print belongs to the OPEN album; closed cases show their discs
+			// through the insert now, and must not all wear its label
+			discPrintMesh.visible = slot === openedSlot;
 			discPrintMesh.rotation.z = discSpinAngle;
 			discPrintMesh.position.z = discZ + 0.002 + lift;
 		}
@@ -605,6 +631,7 @@
 			<T.Mesh
 				geometry={artGeometry}
 				material={coverMaterial}
+				renderOrder={1}
 				position.x={caseWidth / 2}
 				position.z={caseDepth / 2 + artZ}
 			/>

@@ -4,14 +4,20 @@ export const DEFAULT_JEWEL_CASE_MODEL: JewelCaseModel = "detailed";
 
 /** Production wall defaults; the prototype keeps its own selectable fixture. */
 export const DEFAULT_WALL_CASE_MODEL: JewelCaseModel = "charcoal";
-// The pine-attic room as TRUE HDR, at 1K (1024x512, 1.6MB). HDR matters here —
-// its bright window becomes a sharp specular glint + bloom on the glass/disc (an
-// SDR jpg clamps that away and the reflections go flat). Resolution does not:
-// every use goes through PMREM, whose roughness-0 mip is capped at 256px, so the
-// 4K original (9.3MB) was 6x the download for pixels the prefilter threw away.
-// The EXR path desaturates on load (neutralizeEnvironment) to kill the warm cast.
-export const DEFAULT_WALL_HDRI_FILE = "pine_attic-1k.exr";
+// The pine-attic room as TRUE HDR. HDR matters here: its bright window becomes a
+// sharp specular glint + bloom on the glass/disc (an SDR jpg clamps that away and
+// the reflections go flat). It is log-encoded into an ordinary WebP, warm cast
+// already removed, and the glass and disc read it directly (see room.ts).
+export const DEFAULT_WALL_HDRI_FILE = "pine_attic-4k.log.webp";
 export const DEFAULT_WALL_HDRI_PATH = `/hdri/${DEFAULT_WALL_HDRI_FILE}`;
+
+/** Phones get the 2K room: a quarter of the texture memory (11 MB, not 43), and
+ * their opened case is small enough not to show the difference. Client only. */
+export function wallRoomPath(): string {
+	return window.matchMedia("(max-width: 639px)").matches
+		? "/hdri/pine_attic-2k.log.webp"
+		: DEFAULT_WALL_HDRI_PATH;
+}
 
 /**
  * The production wall and the single-case lab deliberately start from this
@@ -28,6 +34,18 @@ export const DEFAULT_CD_CASE_SCENE = {
 	showBackground: false,
 	lightboxEnabled: false,
 	environmentDesaturation: 0.85,
+	// Linear HDR level subtracted from the GLASS's copy of the attic only. The
+	// room's walls and ceiling (avg ~0.7) are what the lid reflected as a flat
+	// grey veil over every cover; the window (peaks in the hundreds) barely
+	// notices, so the glints survive while the fog goes. The trays and disc keep
+	// the full room as their light, so the wall doesn't go dark.
+	environmentFloor: 1.5,
+	// Film grain on the case pixels only (alpha-weighted, see Scene's grain
+	// pass). Read as "how much the photo shimmers"; 0 turns the pass off.
+	grainAmount: 0.18,
+	// The cover insert as a printed transparency: below 1 the disc and tray read
+	// through the art (alpha-hashed, see CdCase's coverMaterial).
+	coverOpacity: 0.75,
 	keyIntensity: 5,
 	softboxScale: 0.3,
 	fillIntensity: 2,
@@ -40,16 +58,18 @@ export const DEFAULT_CD_CASE_SCENE = {
 	stripHeight: 1.25,
 	stripDistance: -2.5,
 	stripSpecular: 18,
-	// NOT dead-mirror (0.02): a dead-mirror disc reflects the PMREM environment
-	// at its ~256px cap, which magnifies into visible blocky pixelation on the
-	// big focused disc. A fine satin (0.07) blurs that into a smooth gloss while
-	// the bright HDR window still reads as a diamond glint.
+	// satin, not dead-mirror (0.02): the disc reads the room at 1024px (Scene's
+	// discRoom), so it stays a smooth gloss while the bright window still glints
 	discRoughness: 0.07,
 	glassRoughness: 0.01,
 	glassTransmission: 1,
 	glassClearcoat: 1,
 	glassClearcoatRoughness: 0.04,
-	glassReflectivity: 2.2,
+	// The lid's own envMap strength. It was 2.2 while it silently did nothing
+	// (three 0.185 ignores a material's envMapIntensity unless the material has
+	// its own envMap, and the lid used scene.environment at intensity 1). The lid
+	// now has its own floored envMap, so this is live; 1 keeps the tuned look.
+	glassReflectivity: 1,
 	environmentIntensity: 1,
 	exposure: 0.95,
 	bloomStrength: 0.35,

@@ -3,7 +3,7 @@
 	import type { CdAlbum } from "./albums";
 	import { albumIndexAt } from "./layout";
 	import { PreviewPlayer } from "./preview-player.svelte";
-	import { DEFAULT_WALL_CASE_MODEL, DEFAULT_WALL_HDRI_PATH } from "./models";
+	import { DEFAULT_WALL_CASE_MODEL, wallRoomPath } from "./models";
 	import { afterHeroWarm } from "$lib/load-order";
 	import { coverThumbSrcset } from "$lib/music/cover-thumbs";
 
@@ -99,7 +99,7 @@
 		await afterHeroWarm();
 		return Promise.allSettled(
 			[
-				DEFAULT_WALL_HDRI_PATH,
+				wallRoomPath(),
 				`/models/jewel-case-${DEFAULT_WALL_CASE_MODEL}.glb`,
 				"/models/cd-case.glb",
 			].map((href) => {
@@ -111,7 +111,7 @@
 						if (!response.ok) throw new Error(`failed to warm ${href}`);
 						// `fetch` resolves at response headers. Consume the body before the
 						// renderer mounts so the browser can reuse a complete cache entry,
-						// rather than competing with a second request for the same EXR/GLB.
+						// rather than competing with a second request for the same room/GLB.
 						return response.arrayBuffer();
 					},
 				);
@@ -171,7 +171,7 @@
 			else fail();
 		};
 
-		// Import and download on an idle slice, never in a scroll handler. The EXR
+		// Import and download on an idle slice, never in a scroll handler. The room
 		// remains lazy, but this ensures its network payload and the Three chunk are
 		// normally ready long before the section is near the viewport.
 		warmIdleId = idle(warmWall, 4_000);
@@ -179,7 +179,7 @@
 			(entries) => {
 				if (!entries.some((entry) => entry.isIntersecting)) return;
 				io?.disconnect();
-				// Mounting decodes the HDRI and creates the GL context. Doing that from an
+				// Mounting decodes the room and creates the GL context. Doing that from an
 				// idle callback avoids a long task in the same frame as the scroll that
 				// revealed this section. The loader preserves feedback for a fast scroll.
 				canvasIntended = true;
@@ -254,7 +254,7 @@
 						class="aspect-square w-full rounded-xs object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
 						style="background-color: {album.color}"
 					/>
-					<h3 class="mt-2 font-display text-sm text-bright">
+					<h3 class="mt-3 font-display text-base/6 text-bright">
 						{#if album.link}
 							<a
 								href={album.link}
@@ -271,16 +271,16 @@
 					{#if canvasActive && wallReady}
 						<button
 							type="button"
-							class="link-trace my-1 min-h-11 font-mono text-xs text-muted"
+							class="link-trace min-h-12 font-mono text-xs/6 text-muted"
 							aria-label="Preview {album.title}"
 							onclick={(event) => preview(index, event)}>preview</button
 						>
 					{/if}
-					<p class="font-mono text-xs text-muted">
+					<p class="font-mono text-xs/6 text-muted">
 						{[album.artist, album.year].filter(Boolean).join(" ・ ")}
 					</p>
 					{#if album.note}
-						<p class="mt-1 text-xs leading-relaxed text-fg text-pretty">
+						<p class="text-xs/6 text-fg text-pretty">
 							{album.note}
 						</p>
 					{/if}

@@ -403,6 +403,11 @@ function mostVibrant(palette: string[]): string | null {
 	return best;
 }
 
+/** the hairline colour around a cover print */
+export async function discAccent(album: CdAlbum): Promise<string> {
+	return mostVibrant(await extractPalette(album.texture)) ?? album.color;
+}
+
 function strokeRing(
 	ctx: CanvasRenderingContext2D,
 	radius: number,
