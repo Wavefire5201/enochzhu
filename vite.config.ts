@@ -34,4 +34,6 @@ export default defineConfig({
 			adapter: adapter({ fallback: "404.html" }),
 		}),
 	],
+	// reach the dev server from other LAN and tailscale devices by hostname
+	server: { allowedHosts: ["galileo", ".ts.net"] },
 });
