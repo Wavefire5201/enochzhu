@@ -34,11 +34,13 @@ export async function albumTracks(
 	artist: string,
 	title: string,
 ): Promise<PreviewTrack[]> {
+	// a joint album credits each song to whoever wrote it, so go by the first name
+	const lead = artist.split(/, | & /)[0];
 	const found = await results<Song>(
-		`search?term=${encodeURIComponent(`${artist} ${title}`)}&entity=song&limit=50`,
+		`search?term=${encodeURIComponent(`${lead} ${title}`)}&entity=song&limit=50`,
 	);
 	const byArtist = found.filter((song) =>
-		plain(song.artistName).includes(plain(artist)),
+		plain(song.artistName).includes(plain(lead)),
 	);
 	const album =
 		byArtist.find((song) => plain(song.collectionName) === plain(title)) ??

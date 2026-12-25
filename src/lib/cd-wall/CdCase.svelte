@@ -171,7 +171,8 @@
 		ctx.textAlign = "center";
 		ctx.textBaseline = "middle";
 		ctx.font = "bold 46px 'Commit Mono', ui-monospace, monospace";
-		ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+		// a long credit condenses to fit rather than running off the canvas
+		ctx.fillText(text, canvas.width / 2, canvas.height / 2, canvas.width - 16);
 	}
 
 	function updateTextCanvases(

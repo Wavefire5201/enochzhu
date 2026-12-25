@@ -269,6 +269,8 @@
 	// Trays and soft light come from the PMREM'd room. The glass and the disc are
 	// mirrors, so they read the panorama itself (see room.ts).
 
+	/** the most glow one pixel can give off; pixels start to glow at 8 */
+	const BLOOM_CEILING = 4;
 	// ——— bloom (proto + perspective wall) ———
 	// A bright emitter without bloom is just a white shape; bloom is what makes
 	// it read as LIGHT, bleeding past its own edges the way the reference
@@ -280,6 +282,15 @@
 		const composer = new EffectComposer(renderer);
 		const renderPass = new RenderPass(scene, camera.current);
 		const bloomPass = new UnrealBloomPass(new Vector2(1, 1), 0, 0.4, 0.85);
+		// The room's sun is hundreds of times brighter than its walls. Where it
+		// lands square on a case edge the glow swallowed the tray and the credit
+		// under it, so cap how much glow a single pixel can give off.
+		const highPass = bloomPass.materialHighPassFilter;
+		highPass.fragmentShader = highPass.fragmentShader.replace(
+			"gl_FragColor =",
+			`texel.rgb *= min( 1.0, ${BLOOM_CEILING.toFixed(1)} / max( v, 1e-4 ) );
+			gl_FragColor =`,
+		);
 		// Film grain, in linear light before tone mapping, scaled by the pixel's
 		// own brightness (like real shot noise) and by its ALPHA: the canvas is
 		// transparent around the cases, and anything that lights up those pixels
