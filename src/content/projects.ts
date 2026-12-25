@@ -21,15 +21,6 @@ export const projectEntries: (z.input<typeof projectSchema> & {
 		live: "https://bellpepper.shop",
 	},
 	{
-		slug: "chengli-wei",
-		title: "chengli wei",
-		description:
-			"professional site for an optics professor at lipscomb university, covering research, publications, and teaching",
-		stack: ["astro", "tailwind", "netlify"],
-		year: 2020,
-		live: "https://chengliwei.org",
-	},
-	{
 		slug: "clickr",
 		title: "clickr",
 		description: "lightweight autoclicker for wayland",
@@ -67,15 +58,6 @@ export const projectEntries: (z.input<typeof projectSchema> & {
 		github: "https://github.com/Wavefire5201/dotfiles",
 	},
 	{
-		slug: "dp-filtration",
-		title: "dp filtration",
-		description:
-			"marketing site for a new mexico company that builds automated self-cleaning strainers for saltwater disposal and industrial fluid systems",
-		stack: ["astro", "tailwind"],
-		year: 2026,
-		live: "https://dpfiltration.com",
-	},
-	{
 		slug: "duzhe",
 		title: "duzhe",
 		description: "chinese epub reader with pinyin",
@@ -84,22 +66,13 @@ export const projectEntries: (z.input<typeof projectSchema> & {
 		github: "https://github.com/Wavefire5201/duzhe",
 	},
 	{
-		slug: "keeber",
-		title: "keeber",
+		slug: "monoline",
+		title: "monoline",
 		description:
-			"macos input blocker for safely cleaning your keyboard and screen",
-		stack: ["swift", "macos"],
+			"a minimal quickshell shell for hyprland: bar, fzf-style launcher, clipboard, notifications. everforest, hairlines, monospace",
+		stack: ["qml", "quickshell", "hyprland", "wayland"],
 		year: 2026,
-		github: "https://github.com/Wavefire5201/keeber",
-	},
-	{
-		slug: "pedroplusnoah",
-		title: "pedro & noah",
-		description:
-			"campaign site for a ut austin student government president and vice president campaign",
-		stack: ["next.js", "tailwind", "drizzle", "postgresql"],
-		year: 2026,
-		live: "https://pedroplusnoah.com",
+		github: "https://github.com/Wavefire5201/monoline",
 	},
 	{
 		slug: "private-cloud",
@@ -119,15 +92,6 @@ export const projectEntries: (z.input<typeof projectSchema> & {
 		year: "2024–now",
 		live: "https://homepage.wavefire.co",
 		featured: true,
-	},
-	{
-		slug: "random-image",
-		title: "random-image",
-		description: "random image server",
-		stack: ["typescript", "bun", "cloudflare"],
-		year: 2025,
-		github: "https://github.com/Wavefire5201/random-image",
-		live: "https://random.wavefire.co/random",
 	},
 	{
 		slug: "rewind",

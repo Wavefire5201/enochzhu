@@ -109,6 +109,7 @@ sections:
 links:
   github: https://github.com/Wavefire5201
   linkedin: https://linkedin.com/in/enochzhu1
+  twitter: https://x.com/wavefire_
   email: mailto:me@enochzhu.com
   resume: /Zhu_Enoch_Resume.pdf
 ---
