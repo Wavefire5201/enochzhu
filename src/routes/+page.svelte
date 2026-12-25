@@ -5,9 +5,9 @@
 	import Footer from "$lib/components/Footer.svelte";
 	import Hero from "$lib/components/Hero.svelte";
 	import Music from "$lib/components/Music.svelte";
-	import Nav from "$lib/components/Nav.svelte";
 	import Photos from "$lib/components/Photos.svelte";
 	import Projects from "$lib/components/Projects.svelte";
+	import SectionIndex from "$lib/components/SectionIndex.svelte";
 	import Seo from "$lib/components/Seo.svelte";
 	import { about, music, photos, projects } from "$lib/content";
 	import { jsonLdScript } from "$lib/jsonld";
@@ -40,7 +40,7 @@
 	{/if}
 </svelte:head>
 
-<Nav />
+<SectionIndex />
 
 <main>
 	{#if about}

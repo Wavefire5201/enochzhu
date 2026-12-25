@@ -293,7 +293,6 @@
 			<!-- name and title live in the open fog (PRD §6) -->
 			<div>
 				<h1
-					id="hero-name"
 					class="font-display text-5xl/12 font-medium tracking-tight text-bright sm:text-6xl/18"
 				>
 					{about.name}
@@ -301,10 +300,7 @@
 				<p class="font-mono text-sm/6 text-fg">{about.title}</p>
 			</div>
 
-			<!-- Nav.svelte takes over from these at the moment they reach its row,
-			     so keep the type and gap identical to the bar's -->
 			<nav
-				id="hero-links"
 				aria-label="sections"
 				class="hidden gap-5 font-mono text-sm/6 text-fg md:flex"
 			>

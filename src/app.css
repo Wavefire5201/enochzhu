@@ -29,8 +29,6 @@ html {
 	color: var(--color-fg);
 	color-scheme: dark;
 	scroll-behavior: smooth;
-	/* anchors land below the fixed nav bar */
-	scroll-padding-top: 3rem;
 	scrollbar-width: thin;
 	scrollbar-color: var(--color-line) transparent;
 	/* full-bleed breakouts (CD wall) use w-screen, which includes the
