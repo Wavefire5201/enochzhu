@@ -45,7 +45,7 @@
 </script>
 
 {#if trace}
-	<p class="mt-6 font-mono text-xs text-muted">
+	<p class="font-mono text-xs/6 text-muted">
 		you're visitor no. {trace.count.toLocaleString()}
 		{#if trace.last}
 			<span class="text-line">・</span> someone was here {ago(

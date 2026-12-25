@@ -18,22 +18,22 @@
 {#if posts.length > 0}
 	<main class="mx-auto max-w-4xl px-6 py-24">
 		<header>
-			<h1 class="font-mono text-sm text-muted">notes</h1>
+			<h1 class="font-mono text-sm/6 text-muted">notes</h1>
 		</header>
 
-		<ul class="mt-10 flex max-w-prose flex-col gap-8">
+		<ul class="mt-12 flex max-w-prose flex-col gap-12">
 			{#each posts as post (post.slug)}
-				<li>
+				<li class="font-display text-xl/6">
 					<a
-						class="link-trace font-display text-xl leading-none text-bright"
+						class="link-trace text-bright"
 						href="/notes/{post.slug}">{post.meta.title}</a
 					>
-					<p class="mt-2.5 font-mono text-xs text-muted">
+					<p class="mt-3 font-mono text-xs/6 text-muted">
 						<time datetime={post.meta.date}>{post.meta.date}</time>
 						・ {post.meta.series}
 					</p>
 					{#if post.meta.description}
-						<p class="mt-2 text-base leading-relaxed text-fg">
+						<p class="text-base/6 text-fg">
 							{post.meta.description}
 						</p>
 					{/if}
@@ -41,8 +41,8 @@
 			{/each}
 		</ul>
 
-		<p class="mt-16">
-			<a href="/" class="link-trace font-mono text-xs text-muted">cd /</a>
+		<p class="mt-12 font-mono text-xs/6">
+			<a href="/" class="link-trace text-muted">cd /</a>
 		</p>
 	</main>
 {:else}

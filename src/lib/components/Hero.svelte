@@ -293,16 +293,20 @@
 			<!-- name and title live in the open fog (PRD §6) -->
 			<div>
 				<h1
-					class="font-display text-5xl font-medium tracking-tight text-bright sm:text-6xl"
+					id="hero-name"
+					class="font-display text-5xl/12 font-medium tracking-tight text-bright sm:text-6xl/18"
 				>
 					{about.name}
 				</h1>
-				<p class="mt-2 font-mono text-sm text-fg">{about.title}</p>
+				<p class="font-mono text-sm/6 text-fg">{about.title}</p>
 			</div>
 
+			<!-- Nav.svelte takes over from these at the moment they reach its row,
+			     so keep the type and gap identical to the bar's -->
 			<nav
+				id="hero-links"
 				aria-label="sections"
-				class="hidden gap-5 font-mono text-sm text-fg md:flex"
+				class="hidden gap-5 font-mono text-sm/6 text-fg md:flex"
 			>
 				<a class="link-trace" href="#music">music</a>
 				<a class="link-trace" href="#about">about</a>
@@ -318,7 +322,7 @@
 	<!-- bottom-16: stays clear of the fixed now-playing bar when the feed is live -->
 	<nav
 		aria-label="sections"
-		class="absolute bottom-16 left-6 z-10 flex flex-col items-start gap-1 font-mono text-sm text-fg md:hidden"
+		class="absolute bottom-16 left-6 z-10 flex flex-col items-start font-mono text-sm/6 text-fg md:hidden"
 	>
 		<a class="link-trace" href="#music">music</a>
 		<a class="link-trace" href="#about">about</a>

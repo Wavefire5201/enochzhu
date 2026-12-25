@@ -5,6 +5,7 @@
 	import Footer from "$lib/components/Footer.svelte";
 	import Hero from "$lib/components/Hero.svelte";
 	import Music from "$lib/components/Music.svelte";
+	import Nav from "$lib/components/Nav.svelte";
 	import Photos from "$lib/components/Photos.svelte";
 	import Projects from "$lib/components/Projects.svelte";
 	import Seo from "$lib/components/Seo.svelte";
@@ -38,6 +39,8 @@
 		{@html jsonld}
 	{/if}
 </svelte:head>
+
+<Nav />
 
 <main>
 	{#if about}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { About } from "$lib/content/schema";
+	import { reveal } from "$lib/reveal";
 
 	interface Props {
 		about: About;
@@ -10,11 +11,20 @@
 	const links = $derived(Object.entries(about.links));
 </script>
 
-<footer class="mx-auto max-w-4xl px-6 pt-24 pb-16">
-	<h2 id="contact" class="scroll-mt-8 font-mono text-sm text-muted">contact</h2>
+<footer class="mx-auto max-w-4xl px-6 py-12">
+	<h2
+		id="contact"
+		class="scroll-mt-8 font-mono text-sm/6 text-muted"
+		use:reveal
+	>
+		contact
+	</h2>
 
 	{#if links.length > 0}
-		<ul class="mt-8 flex flex-wrap gap-x-6 gap-y-2 font-mono text-sm">
+		<ul
+			class="rule-top mt-6 flex flex-wrap gap-x-6 pt-6 font-mono text-sm/6"
+			use:reveal
+		>
 			{#each links as [label, href] (label)}
 				<li>
 					<a

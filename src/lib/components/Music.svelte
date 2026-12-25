@@ -24,7 +24,7 @@
 
 <!-- curated taste, not a complete history; empty collection → no section -->
 {#if music.length > 0}
-	<section id="music" class="mx-auto max-w-4xl scroll-mt-8 px-6 py-24">
+	<section id="music" class="mx-auto max-w-4xl scroll-mt-8 px-6 py-12">
 		<!-- Keep the visual wall unlabelled while preserving heading navigation. -->
 		<h2 class="sr-only">music</h2>
 
@@ -37,7 +37,7 @@
 		{/if}
 
 		{#if rest.length > 0}
-			<ul class="mt-8 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-4">
+			<ul class="mt-6 grid grid-cols-2 gap-x-4 gap-y-12 sm:grid-cols-4">
 				{#each rest as entry (entry.slug)}
 					<li>
 						{#if entry.meta.cover}
@@ -71,7 +71,7 @@
 								/>
 							{/if}
 						{/if}
-						<h3 class="mt-2 font-display text-sm text-bright">
+						<h3 class="mt-3 font-display text-base/6 text-bright">
 							{#if entry.meta.link}
 								<a
 									href={entry.meta.link}
@@ -85,13 +85,13 @@
 								{entry.meta.title}
 							{/if}
 						</h3>
-						<p class="font-mono text-xs text-muted">
+						<p class="font-mono text-xs/6 text-muted">
 							{[entry.meta.artist, entry.meta.year]
 								.filter(Boolean)
 								.join(" ・ ")}
 						</p>
 						{#if entry.meta.note}
-							<p class="mt-1 text-xs leading-relaxed text-fg">
+							<p class="text-xs/6 text-fg">
 								{entry.meta.note}
 							</p>
 						{/if}

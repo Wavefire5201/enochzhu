@@ -20,8 +20,8 @@
 {#if now}
 	<main class="mx-auto max-w-4xl px-6 py-24">
 		<header>
-			<h1 class="font-mono text-sm text-muted">now</h1>
-			<p class="mt-2 font-mono text-xs text-muted">
+			<h1 class="font-mono text-sm/6 text-muted">now</h1>
+			<p class="font-mono text-xs/6 text-muted">
 				updated {now.meta.updated} ・
 				<a
 					class="italic link-trace"
@@ -32,22 +32,22 @@
 		</header>
 
 		<!-- the prose renders fully without JS; the widgets below are enhancement -->
-		<div class="now-prose mt-10 max-w-prose text-base leading-relaxed text-fg">
+		<div class="now-prose mt-12 max-w-prose text-base/6 text-fg">
 			{#if now.body}
 				<now.body />
 			{/if}
 		</div>
 
 		<section
-			class="mt-16 flex max-w-prose flex-col gap-8"
+			class="mt-12 flex max-w-prose flex-col gap-12"
 			aria-label="listening"
 		>
 			<NowPlayingCard />
 			<RecentTracks limit={10} />
 		</section>
 
-		<p class="mt-16">
-			<a href="/" class="link-trace font-mono text-xs text-muted">cd /</a>
+		<p class="mt-12 font-mono text-xs/6">
+			<a href="/" class="link-trace text-muted">cd /</a>
 		</p>
 	</main>
 {:else}
@@ -56,27 +56,40 @@
 {/if}
 
 <style>
+	/* line grid: 24px lines, gaps in 24/48 (see app.css) */
 	.now-prose :global(p) {
-		margin-top: 1rem;
+		margin-top: 1.5rem;
 	}
 
 	.now-prose :global(h2) {
-		margin-top: 2.5rem;
+		margin-top: 3rem;
 		font-family: var(--font-mono);
 		font-size: 0.875rem;
+		line-height: 1.5rem;
 		color: var(--color-muted);
 	}
 
 	.now-prose :global(ul) {
-		margin-top: 1rem;
+		margin-top: 1.5rem;
 		padding-left: 1.25rem;
 		list-style: disc;
 	}
 
 	.now-prose :global(blockquote) {
-		margin-top: 1rem;
+		margin-top: 1.5rem;
 		padding-left: 1rem;
 		border-left: 1px solid var(--color-line);
+		color: var(--color-fg);
+	}
+
+	/* who said it: `> <cite>name</cite>` as the quote's last line */
+	.now-prose :global(blockquote cite) {
+		display: block;
+		margin-top: 0.75rem;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		font-style: normal;
+		line-height: 1.5rem;
 		color: var(--color-muted);
 	}
 

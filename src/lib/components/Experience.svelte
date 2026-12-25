@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { About } from "$lib/content/schema";
+	import { reveal } from "$lib/reveal";
 
 	interface Props {
 		about: About;
@@ -9,18 +10,23 @@
 </script>
 
 {#if about.experience.length > 0}
-	<section class="mx-auto max-w-4xl px-6 py-24">
-		<h2 id="experience" class="scroll-mt-8 font-mono text-sm text-muted">
+	<section class="mx-auto max-w-4xl px-6 py-12">
+		<h2
+			id="experience"
+			class="scroll-mt-8 font-mono text-sm/6 text-muted"
+			use:reveal
+		>
 			experience
 		</h2>
 
-		<ol class="mt-8 divide-y divide-line border-y border-line">
+		<ol class="rule-rows mt-6">
 			{#each about.experience as item (`${item.organization}-${item.period}`)}
 				<li
-					class="relative grid gap-2 py-5 sm:grid-cols-[1fr_auto] sm:items-baseline sm:gap-8"
+					class="relative grid py-6 sm:grid-cols-[1fr_auto] sm:gap-x-8"
+					use:reveal
 				>
 					<div>
-						<h3 class="font-display text-lg text-bright">
+						<h3 class="font-display text-base/6 text-bright">
 							{#if item.link}
 								<a
 									href={item.link}
@@ -39,17 +45,17 @@
 									</span>{item.comment}</span
 								>{/if}
 						</h3>
-						<p class="mt-2.5 font-mono text-xs text-fg">{item.role}</p>
+						<p class="mt-3 font-mono text-xs/6 text-fg">{item.role}</p>
 						{#if item.location}
-							<p class="mt-1 font-mono text-xs text-muted">{item.location}</p>
+							<p class="font-mono text-xs/6 text-muted">{item.location}</p>
 						{/if}
 						{#if item.description}
-							<p class="mt-3 max-w-prose text-sm leading-relaxed text-muted">
+							<p class="mt-3 max-w-prose text-base/6 text-muted">
 								{item.description}
 							</p>
 						{/if}
 					</div>
-					<time class="font-mono text-xs text-muted">{item.period}</time>
+					<time class="font-mono text-xs/6 text-muted">{item.period}</time>
 
 					{#if item.comment}
 						<!-- mobile: the note floats over the entry's empty right side; one
