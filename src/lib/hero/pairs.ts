@@ -66,6 +66,25 @@ export const heroPairs: HeroPair[] = [
 		},
 	},
 	{
+		// test: same photo, depth map made in Gemini instead of Depth Anything
+		// (scripts/hero/import-depth.py). Flip between the two in the switcher,
+		// or force it on a phone with /?hero=forest-road-gemini.
+		id: "forest-road-gemini",
+		label: "forest road (gemini)",
+		photo: "/hero/forest-road.jpeg",
+		poster: {
+			small: "/hero/forest-road-gemini-poster-800.webp",
+			large: "/hero/forest-road-gemini-poster-1600.webp",
+		},
+		depth: "/hero/depth/forest-road-gemini.png",
+		aspect: 1920 / 800,
+		focus: [0.5, 0.5],
+		credit: {
+			name: "karina skrypnik",
+			url: "https://unsplash.com/photos/-EQ8L9lY50A?utm_source=enochzhu&utm_medium=referral",
+		},
+	},
+	{
 		id: "blossom",
 		label: "blossom",
 		photo: "/hero/blossom.jpeg",
@@ -122,6 +141,24 @@ export const heroPairs: HeroPair[] = [
 			large: "/hero/red-flowers-poster-1600.webp",
 		},
 		depth: "/hero/depth/red-flowers.png",
+		aspect: 1920 / 800,
+		focus: [0.5, 0.5],
+		credit: {
+			name: "mariano baraldi",
+			url: "https://unsplash.com/photos/oWljDFJCVAs?utm_source=enochzhu&utm_medium=referral",
+		},
+	},
+	{
+		// test: Gemini depth for red flowers (scripts/hero/import-depth.py) —
+		// /?hero=red-flowers-gemini on a phone
+		id: "red-flowers-gemini",
+		label: "red flowers (gemini)",
+		photo: "/hero/red-flowers.jpeg",
+		poster: {
+			small: "/hero/red-flowers-gemini-poster-800.webp",
+			large: "/hero/red-flowers-gemini-poster-1600.webp",
+		},
+		depth: "/hero/depth/red-flowers-gemini.png",
 		aspect: 1920 / 800,
 		focus: [0.5, 0.5],
 		credit: {
